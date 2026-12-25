@@ -12,7 +12,7 @@ if [[ ! -x $renderer ]]; then
     (cd .. && blood build --release -o video/.build/bmmdc)
     renderer=.build/bmmdc
 fi
-"$renderer" -i ../fixtures/flowchart.mmd -o .build/flowchart.svg -t dark
+"$renderer" -i flowchart.mmd -o .build/flowchart.svg -t dark
 "$renderer" -i ../fixtures/sequence.mmd -o .build/sequence.svg -t default
 "$renderer" -i architecture.mmd -o .build/architecture.svg -t blood
 

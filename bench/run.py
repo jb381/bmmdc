@@ -52,11 +52,11 @@ def dir_size_bytes(path: Path) -> int:
 
 def fmt_bytes(n: int) -> str:
     if n >= 1024 * 1024 * 1024:
-        return f"{n / (1024**3):.2f} GB"
+        return f"{n / (1024**3):.2f} GiB"
     if n >= 1024 * 1024:
-        return f"{n / (1024**2):.1f} MB"
+        return f"{n / (1024**2):.1f} MiB"
     if n >= 1024:
-        return f"{n / 1024:.1f} KB"
+        return f"{n / 1024:.1f} KiB"
     return f"{n} B"
 
 

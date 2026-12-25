@@ -92,7 +92,7 @@ fn foley() -> audio.Buffer {
     // One mechanical switch per character, following the terminal clock.
     for i in 1u64..(command.len() + 1u64) {
         let pitch = (((i % 5u64).to_f64() - 2.0) * 0.7).to_f32()
-        sc.cue_ns(fx, .FoleyThock, s_ns(15.0 + key_time(i)), -4.0f32, pitch, -0.16f32 + 0.01f32 * i.to_f32())
+        sc.cue_ns(fx, .FoleyThock, s_ns(15.0 + key_time(i)), -5.5f32, pitch, -0.16f32 + 0.01f32 * i.to_f32())
     }
     sc.cue_ns(fx, .FoleyLock, s_ns(16.25), -1.5f32, -1.0f32, 0.0f32)
     sc.boom(audio.BoomSpec {

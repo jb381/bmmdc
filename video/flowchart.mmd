@@ -1,0 +1,7 @@
+flowchart LR
+    A([Git push]) --> B[Build]
+    A --> C[Test]
+    A --> D[Lint]
+    B --> E([Deploy])
+    C --> E
+    D --> E

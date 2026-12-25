@@ -8,11 +8,11 @@
   },
   "footprint": {
     "bmmdc_bytes": 2304328,
-    "bmmdc_human": "2.2 MB",
+    "bmmdc_human": "2.2 MiB",
     "mmdc_node_modules_bytes": 385340155,
     "mmdc_chromium_bytes": 385756533,
     "mmdc_total_bytes": 771096688,
-    "mmdc_total_human": "735.4 MB",
+    "mmdc_total_human": "735.4 MiB",
     "size_ratio": 334.6
   },
   "benchmarks": [

@@ -1,4 +1,4 @@
-# bmmdc launch film · V3
+# bmmdc launch film · V3.1
 
 [Watch the 18.000-second film](bmmdc-launch.mp4) · 1,920 × 1,080 · 60 fps · 1,080 frames · H.264 + 48 kHz stereo AAC
 
@@ -22,14 +22,21 @@ Narration also requires Python 3.9+, ffprobe and uvx. The script checks for uvx 
 | 0–1.5 | White Rust question and glass plucks. The chord cuts out at 1.38 s. |
 | 1.5–3 | Reflected BLOOD title, brass and sub impact. The reply starts at 1.78 s. |
 | 3–8 | Simulated race. The two measured results lock at 3.25 s and 5.50 s. |
-| 8–12 | Full-frame SVGs from the [flowchart](../fixtures/flowchart.mmd), [sequence](../fixtures/sequence.mmd) and [architecture](architecture.mmd) inputs in dark, default and blood themes. |
+| 8–12 | A dark [flowchart](flowchart.mmd), a default-theme [sequence](../fixtures/sequence.mmd) on a rounded white canvas with five-frame fades, and a Blood-themed [architecture diagram](architecture.mmd). |
 | 12–15 | Install footprint fills 245 cells, then collapses to a partial cell. |
-| 15–18 | Terminal-drop logo, typed command and musical resolution. Speech must finish by 17.35 s. |
+| 15–18 | Terminal-drop logo, typed command, GitHub URL and musical resolution. Speech must finish by 17.35 s. |
 
 `main.blood` and `scenes.blood` sample the animation at 60 fps. FFmpeg adds glow to the BLOOD title and encodes six ranges concurrently. `foley.blood` uses Blood’s `audio.Score` for nine bars at 120 BPM. The terminal and mechanical key sounds share a clock. `narrator.py` trims pauses and checks all eight cues, failing on overruns or overlaps. The vocal drives a sidechain compressor on the music before final loudness processing.
 
 ## Measurements
 
-The [recorded benchmark](../bench/results.json) compares one Markdown file containing 20 diagrams, with one CLI invocation per run and Chromium reused within each mmdc run. Median elapsed times are 8,594.014 ms for mmdc 12.2.0 (three runs) and 3.320 ms for bmmdc (15 runs). The counters and segment animation illustrate progress. The final times and 2,588.6× ratio come from the benchmark.
+The [recorded benchmark](../bench/results.json) renders 20 unique diagrams from the [corpus](../fixtures/corpus) to SVG in one Markdown file. Each run invokes the CLI once. mmdc 12.2.0 reuses Chromium within that run.
 
-The chip rounds the 735.4 MiB installation including Chromium to 245 cells at 3 MiB per cell. The 2.2 MiB native binary fills about 73% of one cell. The 337.6× ratio uses the recorded byte counts before rounding.
+| CLI | Runs | Median elapsed time | On screen |
+| --- | ---: | ---: | ---: |
+| bmmdc | 15 | 3.162 ms | 3.16 ms |
+| mmdc 12.2.0 | 3 | 8,420.931 ms | 8.42 s |
+
+The counters simulate progress. The benchmark reports **2,663.2× faster** using the medians before display rounding.
+
+The chip represents the 735.4 MiB mmdc installation including Chromium as 245 cells at approximately 3 MiB per cell. The 2.2 MiB native binary fills about 73% of one cell. The **334.6× smaller** figure uses the recorded byte counts before rounding. The narration says “megabytes” while the graphic shows MiB.

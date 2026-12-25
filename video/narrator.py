@@ -21,8 +21,8 @@ CUES: list[tuple[str, float, float, str, str]] = [
     ("02_no", 1.78, 2.22, "-8%", "No."),
     ("02_blood", 2.25, 2.95, "-8%", "Blood."),
     ("03_batch", 3.05, 5.30, "+23%", "Twenty diagrams. One Markdown file."),
-    ("04_speed", 5.58, 7.80, "+9%", "Over twenty-five hundred times faster."),
-    ("05_formats", 8.12, 10.60, "+33%", "Native SVG, PNG, and PDF."),
+    ("04_speed", 5.58, 7.80, "+9%", "Over twenty-six hundred times faster."),
+    ("05_formats", 8.12, 10.85, "+25%", "Native SVG, PNG, and PDF."),
     ("06_size", 12.15, 14.55, "+18%", "Two point two megabytes. Zero Chrome."),
     ("07_outro", 15.20, 17.35, "+20%", "B M M D C. Built in Blood."),
 ]
