@@ -1,0 +1,85 @@
+/// Nonmusical Foley. Shape deterministic filtered noise and resonant transients
+/// directly in the stereo mix, with their onsets tied to the edit.
+namespace launch
+
+@derive(Copy)
+enum Effect { Hit, Key, Air, Click }
+
+fn sound(mut mix: audio.Buffer, kind: Effect, start: f64, duration: f64, level: f64, pan: f64) {
+    let first = (start * audio.SR_F64).to_u64()
+    let frames = (duration * audio.SR_F64).to_u64()
+    let low: f64 = 0.0
+    let mid: f64 = 0.0
+    let seed = first + 713
+    let pitch = 860.0 + (first % 477).to_f64()
+    for i in 0u64..frames {
+        let t = i.to_f64() / audio.SR_F64
+        let u = t / duration
+        seed = (seed * 48271) % 2147483647
+        let noise = seed.to_f64() / 1073741824.0 - 1.0
+        low = 0.955 * low + 0.045 * noise
+        mid = 0.69 * mid + 0.31 * noise
+        let fade = ramp(t, 0.0, 0.001) * (1.0 - ramp(u, 0.8, 0.2))
+        let wave = match kind {
+            .Hit => {
+                let phase = 6.283185 * (48.0 * t + 3.4 * (1.0 - std.f64.exp(-46.0 * t)))
+                let boom = std.f64.sin(phase) + 0.33 * std.f64.sin(2.035 * phase)
+                boom * std.f64.exp(-6.2*u) + mid * std.f64.exp(-75.0*t)
+            },
+            .Key => {
+                let body = std.f64.sin(6.283185 * pitch * t) + 0.5 * std.f64.sin(2513.0 * t)
+                (0.32 * body + 1.7 * mid) * std.f64.exp(-7.0*u) + (noise - mid) * std.f64.exp(-28.0*u)
+            },
+            .Air => {
+                let envelope = std.f64.sin(3.141593 * u)
+                (1.7 * low + (mid - low) * envelope * 0.45) * envelope * envelope * envelope
+            },
+            .Click => {
+                let snap = std.f64.sin(6.283185 * (1530.0 * t - 2800.0 * t * t))
+                (snap + 0.38 * mid) * std.f64.exp(-8.5*u)
+            },
+        }
+        let p = if kind is .Air { 1.6 * u - 0.8 } else { pan }
+        let (l, r) = audio.equal_power_pan(p.to_f32())
+        let value = (0.78 * level * wave * fade).to_f32()
+        let k = 2 * (first + i)
+        mix.samples[k] = mix.samples[k] + value * l
+        mix.samples[k+1] = mix.samples[k+1] + value * r
+    }
+}
+
+fn foley() -> audio.Buffer {
+    let mix = audio.Buffer.silent(audio.SR, 792000)
+    sound(mut mix, .Hit, 0.01, 1.28, 0.58, 0.0)
+    sound(mut mix, .Air, 0.0, 0.84, 0.27, 0.0)
+    sound(mut mix, .Key, 0.52, 0.09, 0.33, -0.5)
+    sound(mut mix, .Key, 0.85, 0.09, 0.36, -0.4)
+    sound(mut mix, .Key, 1.06, 0.09, 0.36, -0.1)
+    for cut in [3.5f64, 9.0f64, 13.5f64] {
+        sound(mut mix, .Air, cut - 0.35, 0.65, 0.55, 0.0)
+        sound(mut mix, .Hit, cut + 0.025, 1.13, 0.50, 0.0)
+    }
+    for i in 0u64..17u64 {
+        let u = i.to_f64() / 17.0
+        sound(mut mix, .Key, 4.30 + 0.58 * (1.6 * u - 0.6 * u * u), 0.042, 0.19, 0.45)
+    }
+    sound(mut mix, .Hit, 4.94, 1.55, 0.58, 0.0)
+    sound(mut mix, .Click, 4.96, 0.23, 0.23, 0.34)
+    sound(mut mix, .Click, 5.08, 0.33, 0.09, -0.33)
+    for i in 0u64..14u64 {
+        sound(mut mix, .Key, 6.38 + i.to_f64() * 0.089, 0.071, 0.19, -0.47)
+    }
+    sound(mut mix, .Click, 7.79, 0.16, 0.16, -0.34)
+    for stamp in [9.13f64, 9.36f64, 9.59f64, 10.42f64, 11.85f64] {
+        sound(mut mix, .Key, stamp, 0.14, 0.35, -0.23)
+    }
+    sound(mut mix, .Air, 10.24, 0.42, 0.27, 0.0)
+    sound(mut mix, .Air, 11.67, 0.42, 0.27, 0.0)
+    for i in 0u64..21u64 {
+        let time = 14.02 + i.to_f64() * 0.041 + 0.011 * std.f64.sin(i.to_f64() * 5.9)
+        sound(mut mix, .Key, time, 0.069, 0.21, 0.035 * i.to_f64() - 0.35)
+    }
+    sound(mut mix, .Hit, 14.92, 1.47, 0.36, 0.0)
+    sound(mut mix, .Key, 14.92, 0.1, 0.38, 0.0)
+    mix
+}

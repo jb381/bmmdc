@@ -1,0 +1,169 @@
+namespace launch
+
+fn dial(t: f64) -> str {
+    let buf = std.bytes.Bytes.with_capacity(9000)
+    buf.push_str("<g fill='none' stroke='#eb6683'><circle r='294' opacity='.45'/><circle r='365' opacity='.32'/><circle r='405' stroke-dasharray='3 11' opacity='.6'/></g>")
+    buf.push_str("<g transform='rotate(${num(t * 11.0)})'>")
+    for i in 0u64..119u64 {
+        let major = i % 10 == 0
+        let end: u64 = if major { 345 } else { 357 }
+        let color = if major { "#ff7c91" } else { "#763145" }
+        buf.push_str("<path transform='rotate(${i * 3})' d='M0 365V$end' stroke='$color' stroke-width='2'/>")
+    }
+    buf.push_str("<circle r='365' stroke='#ff3455' stroke-width='4' fill='none' stroke-dasharray='170 977'/><circle cx='365' r='8' fill='#fff'/></g>")
+    std.bytes.Bytes.into_str_lossy(move buf)
+}
+
+fn hook(t: f64) -> str {
+    let zoom = enter(t, 0.0, 0.72)
+    let spin = -76.0 * (1.0 - zoom) + 10.0 * t + 78.0 * smooth(t, 3.12, 0.5)
+    let badge = group(1410.0, 521.0, 0.78 + 0.22 * zoom + t * 0.013, 1.0,
+        "${circle(0.0,0.0,575.0,"url(#glow)")}${dial(t)}<use xlink:href='#wheel' transform='rotate(${num(spin)})'/>")
+    let intro = code(123.0, 176.0, 33.0, "start", soft, "<tspan fill='#ff4565'>&gt;_</tspan>  CI BUILD  /  mmdc")
+    let size = group(113.0, 419.0, 0.87 + zoom * 0.13, 1.0, title(0.0, 0.0, 213.0, "start", hot, "368 MB"))
+    let chrome = appear(t, 0.06, title(120.0, 536.0, 87.0, "start", ink, "of headless Chrome."))
+    let why = appear(t, 0.48, title(120.0, 652.0, 64.0, "start", soft, "For one Mermaid diagram?"))
+    let rule = box(124.0, 732.0, 794.0 * enter(t, 0.72, 0.73), 2.0, 1.0, "#43343f", "none")
+    let stack = appear(t, 0.82, "${title(121.0,849.0,76.0,"start",ink,"735.4 MB")}${code(125.0,909.0,29.0,"start",soft,"TOTAL INSTALL")}")
+    let svg = appear(t, 1.03, "${title(595.0,849.0,76.0,"start",ink,"1.44 s")}${code(599.0,909.0,29.0,"start",soft,"PER SVG")}")
+    "$badge$intro$size$chrome$why$rule$stack$svg"
+}
+
+fn terminal(t: f64, fast: bool) -> str {
+    let start = if fast { 0.12 } else { 0.04 }
+    let x = if fast { 987.0 } else { 98.0 }
+    let progress = if fast { smooth(t, 0.76, 0.68) }
+        else { 0.103 * ramp(t, 0.48, 0.94) + 0.897 * smooth(t, 2.64, 1.64) }
+    let done = progress >= 0.99999
+    let count = if done { 20u64 } else { (20.0 * progress).to_u64() }
+    let accent = if fast { hot } else { "#cac4ce" }
+    let edge = if fast { "#ef305a" } else { "#4a414f" }
+    let panel = if fast { "url(#win)" } else { "url(#panel)" }
+    let name = if fast { "bmmdc" } else { "mmdc" }
+    let version = if fast { "PURE BLOOD" } else { "v12.2.0" }
+    let label = if fast { "parallel directory" } else { "per-file loop" }
+    let tag = if fast { "<use xlink:href='#drop' transform='translate(71 65) scale(.235)'/>" }
+        else { "<use xlink:href='#wheel' transform='translate(71 65) scale(.112)'/>" }
+    let buf = std.bytes.Bytes.with_capacity(6000)
+    buf.push_str(box(0.0, 0.0, 835.0, 518.0, 32.0, panel, edge))
+    buf.push_str(tag)
+    buf.push_str(title(118.0, 84.0, 56.0, "start", ink, name))
+    buf.push_str(code(782.0, 78.0, 27.0, "end", accent, version))
+    buf.push_str(box(0.0, 130.0, 835.0, 2.0, 0.0, edge, "none"))
+    let status = if done { "Complete" } else if fast { "Rendering SVGs" }
+        else if count == 0 { "Starting Chrome" } else { "Rendering SVGs" }
+    buf.push_str(code(52.0, 209.0, 31.0, "start", accent, "&gt; $status"))
+    buf.push_str(code(782.0, 209.0, 31.0, "end", ink, "$count / 20"))
+    for i in 0u64..20u64 {
+        let fill = if i < count { accent } else if fast { "#572031" } else { "#403843" }
+        buf.push_str(box(52.0 + 37.0 * i.to_f64(), 242.0, 30.0, 42.0, 5.0, fill, "none"))
+    }
+    let total = if fast { 4.46 * progress }
+        else { 2.69 * ramp(t, 0.4, 2.24) + 23.47 * smooth(t, 2.64, 1.64) }
+    let units = if fast { "ms" } else { "s" }
+    let digits = timer(total)
+    buf.push_str(title(47.0, 416.0, 123.0, "start", if fast { hot } else { ink }, "$digits $units"))
+    buf.push_str(code(53.0, 475.0, 26.0, "start", soft, label))
+    if done {
+        let pop = enter(t, if fast { 1.42 } else { 4.26 }, 0.34)
+        buf.push_str(group(721.0, 394.0, pop, 1.0, "${circle(0.0,0.0,58.0,accent)}<path d='M-26 0L-7 19L29 -19' fill='none' stroke='#11090f' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/>"))
+    } else {
+        buf.push_str("<circle transform='translate(721 394) rotate(${num(t * 490.0)})' r='44' stroke='$accent' stroke-width='9' fill='none' stroke-linecap='round' stroke-dasharray='186 120'/>")
+    }
+    let slide = 1.0 - enter(t, start, 0.6)
+    group(x, 281.0 + 90.0 * slide, 1.0, ramp(t, start, 0.14), std.bytes.Bytes.into_str_lossy(move buf))
+}
+
+fn race(t: f64) -> str {
+    let top = code(960.0, 98.0, 27.0, "middle", soft, "BATCH BENCHMARK   /   SIMULATED PROGRESS")
+    let head = title(960.0, 211.0, 101.0, "middle", ink, "20 diagrams <tspan fill='#ff4565'>→</tspan> SVG")
+    let burst = enter(t, 1.42, 0.6)
+    let halo = group(1404.0, 556.0, 1.45, 0.22 + 0.48 * burst, circle(0.0,0.0,514.0,"url(#glow)"))
+    let pop = 0.85 + 0.15 * burst + 0.065 * std.f64.sin(burst * 3.14159)
+    let badge = group(960.0, 928.0, pop, ramp(t, 1.42, 0.14),
+        "${box(-453.0,-73.0,906.0,146.0,26.0,"url(#blade)","#ff7086")}${title(0.0,36.0,101.0,"middle",ink,"5,872.7× faster")}")
+    "$halo$top$head${terminal(t,false)}${terminal(t,true)}$badge"
+}
+
+struct Benchmark {
+    metric: str
+    ratio: str
+    old: str
+    new: str
+    factor: f64
+}
+
+/// Each bar pair uses its own linear range. Keep a tiny round mark for
+/// bmmdc where the true width would be less than a single output pixel.
+fn result(t: f64, y: f64, row: Benchmark) -> str {
+    let w = 701.0 * enter(t, 0.02, 0.83)
+    let label = code(0.0, 0.0, 33.0, "start", soft, row.metric)
+    let hero = title(702.0, 5.0, 61.0, "end", ink, row.ratio)
+    let bars = "${box(0.0,40.0,w,12.0,6.0,"#a79dac","none")}${box(0.0,64.0,w/row.factor,12.0,0.0,hot,"none")}${circle(w/row.factor,70.0,6.0,hot)}"
+    let values = "${code(0.0,129.0,33.0,"start",soft,row.old)}${code(701.0,129.0,33.0,"end",hot,row.new)}"
+    group(1103.0, y + 34.0 * (1.0 - enter(t, 0.0, 0.4)), 1.0, ramp(t, 0.0, 0.15), "$label$hero$bars$values")
+}
+
+fn gallery(t: f64, a: Assets) -> str {
+    let (name, theme, src, w, h, start): (str, str, str, f64, f64, f64) = if t < 1.42 {
+        ("flowchart", "dark", a.flow.clone(), 1140.74, 322.5, 0.0)
+    } else if t < 2.85 {
+        ("sequence", "default", a.seq.clone(), 634.2, 462.9, 1.42)
+    } else {
+        ("architecture", "blood", a.arch.clone(), 1167.0, 1047.98, 2.85)
+    }
+    let time = t - start
+    let fit = if w / h > 1.32 { 934.0 / w } else { 694.0 / h }
+    let scale = fit * (0.89 + 0.09 * enter(time,0.0,0.48) + 0.012 * time)
+    let diagram = group(562.0 - scale * w * 0.5, 551.0 - scale * h * 0.5, scale, ramp(time,0.0,0.1), src)
+    let label = code(139.0,160.0,31.0,"start",ink,"$name.svg")
+    let info = code(985.0,160.0,27.0,"end",hot,"-t $theme")
+    let panel = box(85.0,91.0,954.0,826.0,27.0,"url(#panel)","#453646")
+    let divider = box(85.0,192.0,954.0,2.0,0.0,"#453646","none")
+    "$panel$label$info$divider$diagram"
+}
+
+fn showcase(t: f64, a: Assets) -> str {
+    let svg = result(t - 0.05, 282.0, Benchmark {
+        metric: "SVG", ratio: "1,363× faster", old: "1.44 s", new: "1.06 ms", factor: 1362.9
+    })
+    let pdf = result(t - 0.28, 520.0, Benchmark {
+        metric: "PDF", ratio: "2,033× faster", old: "2.51 s", new: "1.24 ms", factor: 2033.1
+    })
+    let size = result(t - 0.51, 758.0, Benchmark {
+        metric: "INSTALL", ratio: "338× smaller", old: "735.4 MB", new: "2.2 MB", factor: 337.6
+    })
+    let key = "${circle(1112.0,144.0,10.0,"#a79dac")}${code(1141.0,155.0,34.0,"start",soft,"mmdc")}${circle(1662.0,144.0,10.0,hot)}${code(1690.0,155.0,34.0,"start",hot,"bmmdc")}"
+    let features = appear(t, 0.78, code(960.0,1009.0,39.0,"middle",ink,"Zero Chrome  ·  Zero Puppeteer  ·  Zero FFI  ·  Zero unsafe"))
+    "${gallery(t,a)}$key$svg$pdf$size$features"
+}
+
+fn traces(t: f64) -> str {
+    let buf = std.bytes.Bytes.with_capacity(5000)
+    for i in 0u64..7u64 {
+        let n = i.to_f64()
+        let x = 145.0 + 47.0 * n
+        let y = 414.0 - 57.0 * n
+        let d = "M0 $y H${num(x)} l140 140 h${num(192.0 - 21.0*n)}"
+        let shift = 770.0 - 1290.0 * ramp(t, n * 0.14, 1.6)
+        buf.push_str("<path d='$d' fill='none' stroke='url(#trace)' stroke-opacity='.49' stroke-width='2'/><path d='$d' stroke='#ff7c97' stroke-width='3' fill='none' stroke-dasharray='76 1700' stroke-dashoffset='${num(shift)}'/>")
+        buf.push_str(circle(x + 332.0 - 21.0*n, y + 140.0, 4.0, hot))
+    }
+    let lines = std.bytes.Bytes.into_str_lossy(move buf)
+    "<g transform='translate(-240 155)'>$lines</g><g transform='translate(2160 155) scale(-1 1)'>$lines</g>"
+}
+
+fn outro(t: f64) -> str {
+    let zoom = enter(t, 0.0, 0.58)
+    let halo = group(960.0, 337.0, 1.0 + 0.07 * std.f64.sin(3.0*t), 0.64, circle(0.0,0.0,527.0,"url(#glow)"))
+    let mark = group(960.0, 245.0, 1.04 + (1.0 - zoom) * 1.05, zoom, "<use xlink:href='#drop'/>")
+    let logo = appear(t, 0.035, title(960.0, 608.0, 277.0, "middle", ink, "bmmdc"))
+    let pitch = appear(t, 0.19, title(960.0, 719.0, 62.0, "middle", soft, "Drop-in mermaid-cli written in <tspan fill='#ff4565'>pure Blood.</tspan>"))
+    let command = "bmmdc -i diagram.mmd -o out.svg"
+    let count = (ramp(t, 0.5, 0.88) * command.len().to_f64()).to_u64()
+    let text = command[0u64..count]
+    let cursor = if t < 1.55 || std.f64.cos(t * 9.0) > 0.0 { "▌" } else { "" }
+    let prompt = code(439.0, 894.0, 52.0, "start", ink, "<tspan fill='#ff4565'>&gt;</tspan> $text<tspan fill='#ff4565'>$cursor</tspan>")
+    let cli = appear(t, 0.32, "${box(347.0,800.0,1226.0,150.0,26.0,"url(#panel)","#5a3540")}$prompt")
+    "$halo${traces(t)}$mark$logo$pitch$cli"
+}
