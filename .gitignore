@@ -21,6 +21,10 @@ bench/package-lock.json
 bench/puppeteer-config.json
 node_modules/
 
+# Local launch media (kept locally for X upload, not tracked in git)
+x-launch/
+*.mp4
+
 # OS & editor files
 .DS_Store
 .AppleDouble

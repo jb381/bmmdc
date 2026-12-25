@@ -26,13 +26,6 @@ jobs:
           blood lint
           blood test
 
-      - name: Check & lint video package
-        working-directory: video
-        run: |
-          blood pkg fetch
-          blood check
-          blood lint
-
       - name: Build release binary & verify 20-diagram corpus parity
         run: |
           blood build --release --lto thin bmmdc.main -o ./bmmdc
