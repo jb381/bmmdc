@@ -2,13 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$PATH:$HOME/.blood/bin:$HOME/.local/bin"
+if [[ ${NARRATOR:-1} != 0 ]] && ! command -v uvx >/dev/null; then
+    echo "Narration requires uvx. Install uv or set NARRATOR=0 for instrumental audio." >&2
+    exit 1
+fi
 mkdir -p .build
-if [[ ! -x ../bmmdc ]]; then (cd .. && blood build --release -o ./bmmdc); fi
-../bmmdc -i architecture.mmd -o .build/arch.svg -t blood
-# Keep the renderer’s geometry and labels, matching the display palette.
-sed 's/#0c090b/none/g;s/#3a1820/none/g;s/#1c1115/#240406/g;s/#e11d48/#eb1927/g;
-     s/#f43f5e/#ff2835/g;s/#f6efef/#ff534d/g;s/sans-serif/Geist/g' \
-    .build/arch.svg >.build/arch-red.svg
+renderer=../bmmdc
+if [[ ! -x $renderer ]]; then
+    (cd .. && blood build --release -o video/.build/bmmdc)
+    renderer=.build/bmmdc
+fi
+"$renderer" -i ../fixtures/flowchart.mmd -o .build/flowchart.svg -t dark
+"$renderer" -i ../fixtures/sequence.mmd -o .build/sequence.svg -t default
+"$renderer" -i architecture.mmd -o .build/architecture.svg -t blood
 
 fetch() {
     if [[ ! -f $1 ]]; then
@@ -30,6 +36,7 @@ fetch() {
     cat >fonts.conf <<XML
 <fontconfig>
 <dir prefix="relative">package/dist/fonts</dir>
+<alias><family>sans-serif</family><prefer><family>Geist</family></prefer></alias>
 <cachedir>$PWD/font-cache</cachedir>
 </fontconfig>
 XML
@@ -37,6 +44,9 @@ XML
 export FONTCONFIG_FILE="$PWD/.build/fonts.conf"
 blood build -o .build/launch
 .build/launch
+# Cut the major chord and its reverb at 1.38 s, preserving the 1.50 s impact.
+ffmpeg -loglevel error -y -i .build/score.wav -af \
+    "aeval='val(ch)*if(lt(t,1.5),clip((1.38-t)/0.004,0,1),1)':c=same" .build/foley.wav
 track=.build/foley.wav
 if [[ ${NARRATOR:-1} != 0 ]]; then
     python3 narrator.py --audio-only
@@ -52,12 +62,14 @@ encode() {
         -frames:v "$2" -vf "${3:-$glow}" -colorspace bt709 -color_trc bt709 -color_primaries bt709 \
         -c:v libx264 -threads 2 -preset fast -crf 15 ".build/part$1.mp4"
 }
-encode 0 144 "$convert" & intro=$!
-encode 144 408 & drop=$!
-encode 552 456 & instruments=$!
-encode 1008 492 & closing=$!
-for pid in "$intro" "$drop" "$instruments" "$closing"; do wait "$pid"; done
-printf "file 'part%s.mp4'\n" 0 144 552 1008 > .build/parts.txt
+encode 0 90 "$convert" & intro=$!
+encode 90 90 & slam=$!
+encode 180 300 "$convert" & race=$!
+encode 480 240 "$convert" & gallery=$!
+encode 720 180 "$convert" & chip=$!
+encode 900 180 "$convert" & closing=$!
+for pid in "$intro" "$slam" "$race" "$gallery" "$chip" "$closing"; do wait "$pid"; done
+printf "file 'part%s.mp4'\n" 0 90 180 480 720 900 > .build/parts.txt
 ffmpeg -loglevel error -y -f concat -i .build/parts.txt -i "$track" \
     -c:v copy -c:a aac -b:a 192k -movflags +faststart .build/launch.mp4
 mv .build/launch.mp4 bmmdc-launch.mp4

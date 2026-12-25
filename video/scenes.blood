@@ -3,9 +3,9 @@ namespace launch
 fn opening(t: f64, logo: str) -> str {
     let paper = "<rect width='1920' height='1080' fill='#fafafa'/><path d='M60 0V1080M1860 0V1080M0 60H1920M0 1020H1920' stroke='#eeeef0' stroke-width='2'/><path d='M50 60H70M60 50V70M1850 60H1870M1860 50V70M50 1020H70M60 1010V1030M1850 1020H1870M1860 1010V1030' stroke='#dcdce0' stroke-width='5'/>"
     let label = "<text text-anchor='middle' fill='#212121'>mermaid-cli</text>"
-    let orange = "<text x='32' text-anchor='end' fill='#e04f16'>rebuilt in</text><rect x='69' y='-121' width='144' height='144' rx='31' stroke='#eeeef1' stroke-width='12' fill='white'/><g transform='translate(78 -112) scale(.88)'>$logo</g><text x='250' fill='#e04f16'>Rust</text>"
+    let orange = "<text x='32' text-anchor='end' fill='#e04f16'>rebuilt in</text><rect x='69' y='-121' width='144' height='144' rx='31' stroke='#eeeef1' stroke-width='12' fill='white'/><g transform='translate(78 -112) scale(.88)'>$logo</g><text x='250' fill='#e04f16'>Rust?</text>"
     let first = group(0.0, -30.0, 1.0, 1.0, label)
-    let second = group(-18.0, 139.0, 1.0, 1.0, appear(t, 0.53, orange))
+    let second = group(-53.0, 139.0 + 26.0 * (1.0 - enter(t, 0.12, 0.23)), 1.0, ramp(t, 0.12, 0.19), orange)
     let copy = "<g font-family='Geist' font-size='156' font-weight='600' letter-spacing='-9'>$first$second</g>"
     "$paper${group(960.0, 540.0, 0.99 + 0.018 * t, 1.0, copy)}"
 }
@@ -22,69 +22,116 @@ fn reflection(t: f64, depth: f64) -> str {
         let wave = std.f64.sin(n * 0.34 - 5.2 * t) + 0.7 * std.f64.sin(n * 0.84 + t * 7.3) + 0.44 * std.f64.cos(n * 2.37 - t * 8.6)
         let x = wave * (5.0 + 26.0 * p) * enter(y, 0.0, 76.0)
         let h = depth / 108.0 + 0.7
-        buf.push_str("<clipPath id='s$i'><rect x='-960' y='${num(y)}' width='1920' height='${num(h)}'/></clipPath><g clip-path='url(#s$i)'><use xlink:href='#word' transform='translate(${num(x)} 0) scale(1 -1)'/></g>")
+        buf.push_str("<clipPath id='s$i'><rect x='-960' y='${num(y)}' width='1920' height='${num(h)}'/></clipPath><g clip-path='url(#s$i)' opacity='${num(0.70 - 0.66 * p)}'><use xlink:href='#word' transform='translate(${num(x)} 0) scale(1 -1)'/></g>")
     }
     for i in 0u64..8u64 {
-        let n = i.to_f64() + t * 0.9
+        let n = i.to_f64() + t * 0.9 + 1.8 * enter(t, 0.0, 1.0)
         let phase = n - (n / 8.0).to_u64().to_f64() * 8.0
         let r = 137.0 * phase
-        let alpha = 0.15 * enter(r, 0.0, 130.0)
+        let alpha = 0.09 * enter(r, 0.0, 130.0) * (1.0 - ramp(r, 650.0, 420.0))
         buf.push_str("<ellipse rx='${num(r)}' ry='${num(r * 0.43)}' fill='none' stroke='#ff2537' stroke-width='8' stroke-opacity='${num(alpha)}'/>")
     }
-    buf.push_str("<rect x='-960' width='1920' height='${num(depth)}' fill='url(#water)'/></g>")
+    buf.push_str("</g>")
     std.bytes.Bytes.into_str_lossy(move buf)
 }
 
-fn hero(t: f64, end: bool) -> str {
-    let head = if end {
-        code(0.0, 149.0, 38.0, "middle", "PURE BLOOD  /  ZERO FFI  /  ZERO UNSAFE")
+fn hero(t: f64) -> str {
+    let head = "<path d='M-470 145H-316M316 145H470' stroke='$red' stroke-width='2'/><circle cx='-470' cy='145' r='5' fill='$red'/><circle cx='470' cy='145' r='5' fill='$red'/><text y='162' x='0' font-family='Geist Mono' text-anchor='middle' letter-spacing='29' font-size='50' fill='$red'>REBUILT IN</text>"
+    let label = serif(0.0, 668.0, "middle", red, "BLOOD")
+    let size = 1.0 + 0.043 * (1.0 - enter(t, 0.0, 0.35)) + 0.006 * t
+    let letters = group(0.0, 725.0, size, 1.0, "<g id='word'>$label</g>${reflection(t, 360.0)}")
+    group(960.0, 0.0, 1.0, 1.0, "$head$letters")
+}
+
+fn terminal(t: f64, fast: bool) -> str {
+    let x = if fast { 987.0 } else { 98.0 }
+    let finish = if fast { 0.25 } else { 2.5 }
+    let progress = ramp(t, 0.0, finish)
+    let done = progress >= 0.99999
+    let count = if done { 20u64 } else { (20.0 * progress).to_u64() }
+    let accent = if fast { hot } else { "#cac4ce" }
+    let edge = if fast { "#ef305a" } else { "#4a414f" }
+    let panel = if fast { "url(#win)" } else { "url(#panel)" }
+    let name = if fast { "bmmdc" } else { "mmdc 12.2.0" }
+    let version = if fast { "Native Blood" } else { "Chromium reused" }
+    let tag = if fast { "<use xlink:href='#drop' transform='translate(71 65) scale(.235)'/>" }
+        else { "<use xlink:href='#wheel' transform='translate(71 65) scale(.112)'/>" }
+    let buf = std.bytes.Bytes.with_capacity(6000)
+    buf.push_str(box(0.0, 0.0, 835.0, 428.0, 32.0, panel, edge))
+    buf.push_str(tag)
+    buf.push_str(title(118.0, 84.0, 49.0, "start", ink, name))
+    buf.push_str(code(782.0, 78.0, 32.0, "end", accent, version))
+    buf.push_str(box(0.0, 130.0, 835.0, 2.0, 0.0, edge, "none"))
+    let status = if done { "Complete" } else { "Rendering" }
+    buf.push_str(code(52.0, 191.0, 35.0, "start", accent, "&gt; $status"))
+    buf.push_str(code(782.0, 191.0, 35.0, "end", ink, "$count/20"))
+    for i in 0u64..20u64 {
+        let fill = if i < count { accent } else if fast { "#572031" } else { "#403843" }
+        buf.push_str(box(52.0 + 37.0 * i.to_f64(), 218.0, 30.0, 35.0, 5.0, fill, "none"))
+    }
+    let total = if fast { 3.32 * progress } else { 8.59 * progress }
+    let units = if fast { "ms" } else { "s" }
+    let digits = timer(total)
+    buf.push_str(title(47.0, 381.0, 123.0, "start", if fast { hot } else { ink }, "$digits $units"))
+    if done {
+        let pop = enter(t, finish, 0.21)
+        buf.push_str(group(721.0, 344.0, 1.0 + 0.25 * (1.0 - pop), 1.0, "${circle(0.0,0.0,58.0,accent)}<path d='M-26 0L-7 19L29 -19' fill='none' stroke='#11090f' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/>"))
     } else {
-        "<path d='M-470 145H-316M316 145H470' stroke='$red' stroke-width='2'/><circle cx='-470' cy='145' r='5' fill='$red'/><circle cx='470' cy='145' r='5' fill='$red'/><text y='162' x='0' font-family='Geist Mono' text-anchor='middle' letter-spacing='29' font-size='50' fill='$red'>REBUILT IN</text>"
+        buf.push_str("<circle transform='translate(721 344) rotate(${num(t * 490.0)})' r='44' stroke='$accent' stroke-width='9' fill='none' stroke-linecap='round' stroke-dasharray='186 120'/>")
     }
-    let label = if end { serif(0.0, 494.0, "middle", red, "bmmdc") } else { serif(0.0, 675.0, "middle", red, "BLOOD") }
-    let tag = if end { appear(t, 0.42, serif(932.0, 142.0, "middle", light, "mermaid-cli, reborn.")) } else { "" }
-    let base = if end { 617.0 } else { 725.0 }
-    let depth = if end { 183.0 } else { 360.0 }
-    let size = 1.0 + 0.045 * (1.0 - enter(t, 0.0, 0.35)) + 0.006 * t
-    let letters = group(0.0, base, size, 1.0, "<g id='word'>$label</g>${reflection(t, depth)}")
-    group(960.0, 0.0, 1.0, 1.0, "$head$letters$tag")
+    group(x, 266.0 + 25.0 * (1.0 - enter(t, 0.0, 0.23)), 1.0, 1.0, std.bytes.Bytes.into_str_lossy(move buf))
 }
 
-fn readout(t: f64, title: str, width: f64, metric: str, comparison: str, context: str) -> str {
-    let header = "<g transform='scale(${num(width)} 1)'>${serif(259.0, 152.0, "start", red, title)}</g>"
-    let rule = "<path d='M0 328H${num(792.0 * enter(t, 0.0, 0.38))}' stroke='#cf1525' stroke-width='2'/>"
-    let label = appear(t, 0.05, code(0.0, 423.0, 42.0, "start", "BLOOD  /  bmmdc"))
-    let value = appear(t, 0.10, serif(735.0, 309.0, "start", light, metric))
-    let other = appear(t, 0.18, code(0.0, 852.0, 59.0, "start", comparison))
-    let footer = appear(t, 0.23, code(0.0, 947.0, 37.0, "start", context))
-    group(130.0, 0.0, 1.0, 1.0, "$header$rule$label$value$other$footer")
+fn race(t: f64) -> str {
+    let head = title(960.0, 132.0, 106.0, "middle", ink, "20 diagrams <tspan fill='#ff4565'>→</tspan> SVG")
+    let sub = code(960.0, 207.0, 39.0, "middle", ink, "One Markdown file · One CLI run each")
+    let halo = group(1404.0, 495.0, 1.4, 0.20 + 0.45 * enter(t, 0.25, 0.3), circle(0.0,0.0,514.0,"url(#glow)"))
+    let note = code(960.0, 750.0, 32.0, "middle", soft, "Simulated progress")
+    let pop = enter(t, 2.5, 0.28)
+    let badge = if t < 2.5 { "" } else {
+        group(960.0, 875.0, 1.0 + 0.16 * (1.0 - pop), 1.0,
+            "${box(-528.0,-81.0,1056.0,162.0,26.0,"url(#blade)","#ff7086")}${title(0.0,40.0,113.0,"middle",ink,"2,588.6× faster")}${code(0.0,148.0,36.0,"middle",ink,"20 Markdown diagrams · Chromium reused")}")
+    }
+    let y = 124.0 * (1.0 - smooth(t, 2.19, 0.30))
+    let cards = group(0.0, y, 1.0, 1.0, "$head$sub${terminal(t,false)}${terminal(t,true)}$note")
+    "$halo$cards$badge"
 }
 
-fn batch(t: f64) -> str {
-    let left = readout(t, "BATCH RENDER", 0.95, "4.46 ms", "mmdc: 26.16 s", "20 diagrams → SVG  /  parallel")
-    let buf = std.bytes.Bytes.with_capacity(17000)
-    buf.push_str("<g clip-path='url(#stream)'>")
-    for j in 0u64..13u64 {
-        let y = 44.0 * (j.to_f64() - 6.0)
-        let n = t * (2.4 + (j % 4u64).to_f64() * 0.36) + j.to_f64() * 0.37
-        let dx = 84.0 * (n - n.to_u64().to_f64())
-        for i in 0u64..10u64 {
-            let x = i.to_f64() * 84.0 - 422.0 + dx
-            let color = if (i + j + n.to_u64()) % 4u64 == 0u64 { "#ff4946" } else { "#bd2027" }
-            buf.push_str("<use xlink:href='#packet' x='${num(x)}' y='${num(y)}' color='$color'/>")
-        }
+fn gallery(t: f64, a: Assets) -> str {
+    let (name, theme, src, w, h, start, bg): (str, str, str, f64, f64, f64, str) = if t < 1.25 {
+        ("flowchart", "dark", a.flow.clone(), 1140.74, 322.5, 0.0, "#0d1117")
+    } else if t < 2.75 {
+        ("sequence", "default", a.seq.clone(), 634.2, 462.9, 1.25, "#ffffff")
+    } else {
+        ("architecture", "blood", a.arch.clone(), 310.81, 316.8, 2.75, "#0c090b")
     }
-    buf.push_str("</g><path d='M-364 -297V297M364 -297V297' stroke='#b51b26' stroke-width='2'/><rect x='-366' y='-201' width='732' height='402' fill='url(#scan)'/>")
-    let rows = std.bytes.Bytes.into_str_lossy(move buf)
-    let ratio = appear(t, 0.28, "${serif(36.0, 222.0, "middle", red, "5,872.7×")}${code(0.0, 117.0, 36.0, "middle", "mmdc: 26.16 s")}")
-    let footer = code(0.0, 407.0, 35.0, "middle", "20 mmdc PROCESSES")
-    "$left${group(1432.0, 540.0, 1.0, 1.0, "$rows$ratio$footer")}"
+    let bright = theme == "default"
+    let text = if bright { "#14141a" } else { ink }
+    let pill = if bright { "#f4f4f7" } else { "#1c1921" }
+    let edge = if bright { "#dbdbe0" } else { "#483842" }
+    let theme_color = if bright { "#bd153f" } else { "#ff627a" }
+    let fit = if w / h > 2.0 { 1890.0 / w } else { 876.0 / h }
+    let scale = fit * (0.966 + 0.023 * (t - start))
+    let diagram = group(960.0 - scale * w * 0.5, 545.0 - scale * h * 0.5, scale, 1.0, src)
+    let header = box(633.0, 26.0, 654.0, 74.0, 37.0, pill, edge)
+    let label = code(671.0, 75.0, 34.0, "start", text, "$name.svg")
+    let info = code(1250.0, 75.0, 34.0, "end", theme_color, "-t $theme")
+    let footer = code(960.0, 1040.0, 44.0, "middle", text, "SVG · PNG · PDF")
+    "<rect width='1920' height='1080' fill='$bg'/>$diagram$header$label$info$footer"
 }
 
 // 17 × 15 cells minus the ten occupied by the chamfer = 245.
-// Reveal the dependency footprint, then isolate the single native cell.
 fn binary(t: f64) -> str {
-    let left = readout(t, "BINARY SIZE", 1.16, "2.2 MB", "mmdc: 735.4 MB", "Single native binary / zero Chrome")
+    let head = serif(249.0, 115.0, "start", red, "INSTALL FOOTPRINT")
+    let rule = box(0.0, 307.0, 810.0 * enter(t, 0.0, 0.38), 2.0, 1.0, red, "none")
+    let metric = appear(t, 0.04, title(-8.0, 540.0, 218.0, "start", ink, "2.2 MiB"))
+    let other = appear(t, 0.13, title(0.0, 683.0, 87.0, "start", ink, "vs 735.4 MiB"))
+    let label = appear(t, 0.18, code(3.0, 763.0, 48.0, "start", soft, "mmdc + Chromium"))
+    let stamp = if t < 1.65 { "" } else {
+        group(343.0, 902.0, 1.0 + 0.23 * (1.0 - enter(t, 1.65, 0.24)), 1.0,
+            "<g transform='rotate(-3)'><rect x='-340' y='-66' width='680' height='132' rx='13' fill='none' stroke='$red' stroke-width='7'/>${title(0.0,32.0,92.0,"middle",red,"ZERO CHROME")}</g>")
+    }
+    let left = group(112.0, 0.0, 1.0, 1.0, "$head$rule$metric$other$label$stamp")
     let buf = std.bytes.Bytes.with_capacity(38000)
     buf.push_str("<path d='M-349 -327H154L349 -132V327H-349Z' fill='#0b0203' stroke='$red' stroke-width='4'/>")
     for j in 0u64..15u64 {
@@ -92,52 +139,32 @@ fn binary(t: f64) -> str {
             if i > 12u64 + j { continue }
             let x = i.to_f64() * 39.0 - 312.0
             let y = j.to_f64() * 39.0 - 274.0
-            let delay = (14.0 - j.to_f64()) * 0.036 + i.to_f64() * 0.007
-            let pulse = ramp(t, delay, 0.12) * (1.0 - ramp(t, 1.42 - delay, 0.22))
-            let alpha = if i == 0u64 && j == 14u64 { 1.0 } else { 0.022 + 0.45 * pulse }
+            let delay = (14.0 - j.to_f64()) * 0.033 + i.to_f64() * 0.009
+            let pulse = ramp(t, delay, 0.08) * (1.0 - ramp(t, 1.57 - delay, 0.08))
+            let alpha = 0.022 + 0.68 * pulse
             buf.push_str("<rect x='${num(x - 16.0)}' y='${num(y - 16.0)}' width='32' height='32' rx='2' fill='$red' fill-opacity='${num(alpha)}' stroke='#5a0e14' stroke-width='1.5'/>")
         }
     }
-    let glow = 48.0 + 8.0 * std.f64.sin(t * 6.28)
-    buf.push_str("<circle cx='-312' cy='272' r='${num(glow)}' fill='url(#spark)'/><rect x='-328' y='256' width='32' height='32' fill='#ff4137'/>")
+    let glow = 58.0 + 8.0 * std.f64.sin(t * 6.28)
+    let cell = "<circle cx='-312' cy='276' r='${num(glow)}' fill='url(#spark)'/><rect x='-328' y='264.53' width='32' height='23.47' fill='#ff4137'/>"
     let grid = std.bytes.Bytes.into_str_lossy(move buf)
-    let ratio = appear(t, 0.14, code(0.0, 407.0, 34.0, "middle", "1 CELL = 3 MB  /  337.6× SMALLER"))
-    "$left${group(1432.0, 540.0, 1.0, 1.0, "$grid$ratio")}"
+    let ratio = code(0.0, 413.0, 35.0, "middle", ink, "1 CELL = 3 MiB · 337.6× SMALLER")
+    "$left${group(1430.0, 508.0, 1.0, 1.0, "$grid${group(0.0,0.0,1.0,ramp(t,1.55,0.10),cell)}$ratio")}"
 }
 
-fn latency(t: f64) -> str {
-    let left = readout(t, "SINGLE RENDER", 0.92, "1.06 ms", "mmdc: 1.44 s SVG", "1,362.9× SVG  /  2,033.1× PDF")
-    let buf = std.bytes.Bytes.with_capacity(11000)
-    buf.push_str("<circle r='278' fill='none' stroke='#70121a' stroke-width='2'/><circle r='248' fill='none' stroke='#70121a' stroke-width='2'/>")
-    for i in 0u64..180u64 {
-        let angle = i * 2u64
-        let tick = if i % 15u64 == 0u64 { "M0 -348V-302" } else if i % 3u64 == 0u64 { "M0 -348V-317" } else { "M0 -348V-327" }
-        let color = if i % 3u64 == 0u64 { red } else { "#96121c" }
-        buf.push_str("<path d='$tick' transform='rotate($angle)' stroke='$color' stroke-width='3'/>")
-    }
-    let dial = std.bytes.Bytes.into_str_lossy(move buf)
-    let turn = 360.0 * 1.443288 / 3.0 * ramp(t, 0.24, 1.443288)
-    let length = turn * 4.59
-    let ghost = "<circle r='263' transform='rotate(-90)' fill='none' stroke='#76111a' stroke-dasharray='${num(length)} 1700' stroke-width='17'/><g transform='rotate(${num(turn)})'><path d='M0 26V-263' stroke='#99232a' stroke-width='6'/><circle cy='-263' r='11' fill='#d42730'/></g>"
-    let snap = -24.0 * (1.0 - enter(t, 0.0, 0.18)) + 0.127
-    let hand = "<g transform='rotate(${num(snap)})'><path d='M0 44V-263' stroke='#ff4337' stroke-width='10' stroke-linecap='round'/><circle cy='-263' r='48' fill='url(#spark)'/><circle cy='-263' r='14' fill='#ff5745'/><circle r='15' stroke='$red' stroke-width='10' fill='#100001'/></g>"
-    let legend = code(0.0, 390.0, 34.0, "middle", "1 TICK = 50 MS")
-    let pdf = appear(t, 1.74, code(0.0, 458.0, 33.0, "middle", "PDF  1.24 ms  /  mmdc: 2.51 s"))
-    "$left${group(1432.0, 521.0, 1.0, 1.0, "$dial$ghost$hand$legend$pdf")}"
-}
-
-fn terminal(t: f64, arch: str) -> str {
-    let cmd = "bmmdc -i architecture.mmd -o arch.svg -t blood"
+fn outro(t: f64) -> str {
+    let zoom = enter(t, 0.0, 0.38)
+    let halo = group(960.0, 245.0, 1.0 + 0.05 * std.f64.sin(3.0*t), 0.49, circle(0.0,0.0,440.0,"url(#glow)"))
+    let mark = group(960.0, 335.0, 1.0 + 0.25 * (1.0 - zoom), 1.0, "<g id='word'><use xlink:href='#drop' y='-128'/></g>${reflection(t, 95.0)}")
+    let logo = appear(t, 0.0, title(960.0, 626.0, 276.0, "middle", ink, "bmmdc"))
+    let pitch = appear(t, 0.08, title(960.0, 730.0, 68.0, "middle", ink, "Mermaid CLI, rebuilt in <tspan fill='#ff4565'>Blood.</tspan>"))
     let n = 0u64
-    while n < cmd.len() && t >= key_time(n + 1u64) { n += 1u64 }
-    let rise = smooth(t, 1.77, 0.46)
-    let x = 144.0 + (n.to_f64() + 2.0) * 33.0
-    let cursor = if t < 1.84 { "<rect x='${num(x)}' y='-49' width='26' height='61' fill='$red'/>" } else { "" }
-    let prompt = "${code(144.0, 0.0, 55.0, "start", "$ ${cmd[0u64..n]}")}$cursor"
-    let line = "<path d='M144 78H1776' stroke='$red' stroke-width='2' opacity='${num(rise)}'/>"
-    let top = group(0.0, 540.0 - 325.0 * rise, 1.0, 1.0, "$prompt$line")
-    let picture = group(1193.0, 360.0, 1.78, ramp(t, 2.1, 0.27), arch)
-    let first = appear(t, 2.17, serif(623.0, 211.0, "start", light, "zero headless"))
-    let last = appear(t, 2.56, serif(842.0, 211.0, "start", light, "chrome."))
-    "$top$picture${group(144.0, 0.0, 1.0, 1.0, "$first$last")}"
+    while n < command.len() && t >= key_time(n + 1u64) { n += 1u64 }
+    let x = 438.0 + (n.to_f64() + 2.0) * 31.2
+    let cursor = if t < 1.55 || std.f64.cos((t - 1.25) * 8.0) > 0.0 {
+        "<rect x='${num(x)}' y='852' width='23' height='57' fill='$hot'/>"
+    } else { "" }
+    let prompt = code(430.0, 899.0, 52.0, "start", ink, "<tspan fill='#ff4565'>$</tspan> ${command[0u64..n]}")
+    let cli = appear(t, 0.11, "${box(347.0,802.0,1226.0,150.0,26.0,"url(#panel)","#5a3540")}$prompt$cursor")
+    "$halo$mark$logo$pitch$cli"
 }
