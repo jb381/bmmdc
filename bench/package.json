@@ -1,14 +1,9 @@
 {
-  "name": "bench",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "type": "commonjs",
+  "name": "bmmdc-bench",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Head-to-head benchmark harness comparing bmmdc against @mermaid-js/mermaid-cli",
   "dependencies": {
-    "@mermaid-js/mermaid-cli": "^12.2.0"
+    "@mermaid-js/mermaid-cli": "12.2.0"
   }
 }

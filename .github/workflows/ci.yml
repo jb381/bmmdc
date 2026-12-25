@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-test-build:
+    name: Blood check, lint, test & release build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood v0.0.23
+        run: |
+          curl -fsSL https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh | sh -s -- --version 0.0.23
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Check, lint & test bmmdc
+        run: |
+          blood --version
+          blood check
+          blood lint
+          blood test
+
+      - name: Check & lint video package
+        working-directory: video
+        run: |
+          blood check
+          blood lint
+
+      - name: Build release binary & smoke test fixtures
+        run: |
+          blood build --release --lto thin bmmdc.main -o ./bmmdc
+          ls -lh ./bmmdc
+          ./bmmdc --version
+          ./bmmdc -i fixtures --check
+          ./bmmdc -i fixtures/architecture.mmd -o /tmp/arch.svg -t blood
+          ./bmmdc -i fixtures/sequence.mmd -o /tmp/seq.png -t dark -s 2
+          ./bmmdc -i fixtures/architecture.mmd -o /tmp/arch.pdf -f
