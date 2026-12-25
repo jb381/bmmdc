@@ -1,0 +1,303 @@
+/// Pure-Blood `gitGraph` parser, multi-branch rail layout, and `mermaid.Scene` builder.
+namespace bmmdc
+
+@derive(Copy, Eq, Show)
+priv enum CommitKind {
+    Normal
+    Reverse
+    Highlight
+    Merge
+}
+
+priv struct GitBranch {
+    priv name: str
+    priv head: Option<u64> = .None
+    priv first_col: u64 = 0u64
+}
+
+priv struct GitCommit {
+    priv id: str
+    priv tag: str
+    priv branch: u64
+    priv col: u64
+    priv kind: CommitKind
+    priv parent1: Option<u64> = .None
+    priv parent2: Option<u64> = .None
+}
+
+priv fn branch_palette_color(idx: u64, style: mermaid.Style) -> color.Rgba {
+    let slot = idx % 6u64
+    if slot == 0u64 { style.node_border }
+    else if slot == 1u64 { color.from_rgba_u32(0x10b981ff) } // emerald
+    else if slot == 2u64 { color.from_rgba_u32(0xf59e0bff) } // amber
+    else if slot == 3u64 { color.from_rgba_u32(0x8b5cf6ff) } // violet
+    else if slot == 4u64 { color.from_rgba_u32(0x06b6d4ff) } // cyan
+    else { color.from_rgba_u32(0xf43f5eff) }                 // rose
+}
+
+priv fn extract_quoted_kv(line: str, key: str) -> str {
+    let needle = "${key}:"
+    let pos = try { line.find(needle)? } catch { std.NotFound { .. } => return "" }
+    let rest = line[pos + needle.len()..line.len()].trim()
+    if rest.is_empty() { return "" }
+    if rest.byte(0u64) == '"' {
+        let end: u64 = 1u64
+        while end < rest.len() && rest.byte(end) != '"' { end += 1u64 }
+        return rest[1u64..end].clone()
+    }
+    first_token(rest)
+}
+
+priv fn find_branch(branches: Vec<GitBranch>, name: str) -> Option<u64> {
+    for i in 0u64..branches.len() {
+        if branches[i].name == name { return .Some(i) }
+    }
+    .None
+}
+
+priv fn find_commit_by_id(commits: Vec<GitCommit>, id: str) -> Option<u64> {
+    for i in 0u64..commits.len() {
+        if commits[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+/// Parses and lays out a `gitGraph` into a `mermaid.Scene`.
+pub fn render_gitgraph_scene(src: str, header_line_idx: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let branches: Vec<GitBranch> = [GitBranch { name: "main" }]
+    let commits: Vec<GitCommit> = []
+    let cur_branch: u64 = 0u64
+    let auto_seq: u64 = 1u64
+
+    for idx in (header_line_idx + 1u64)..lines.len() {
+        let raw = lines[idx].trim()
+        if raw.is_empty() || raw.starts_with("%%") { continue }
+
+        if raw == "commit" || raw.starts_with("commit ") {
+            let id_in = extract_quoted_kv(raw, "id")
+            let id = if id_in.is_empty() {
+                let s = "c${auto_seq}"
+                auto_seq += 1u64
+                s
+            } else {
+                id_in
+            }
+            let tag = extract_quoted_kv(raw, "tag")
+            let type_s = to_ascii_lower(extract_quoted_kv(raw, "type"))
+            let kind: CommitKind = if type_s == "reverse" { .Reverse }
+                else if type_s == "highlight" { .Highlight }
+                else { .Normal }
+            let col = commits.len()
+            let p1 = branches[cur_branch].head
+            commits.push(GitCommit {
+                id: move id,
+                tag: move tag,
+                branch: cur_branch,
+                col,
+                kind,
+                parent1: p1,
+            })
+            branches[cur_branch].head = .Some(col)
+        } else if raw.starts_with("branch ") {
+            let bname = first_token(raw[7u64..raw.len()].trim())
+            if !bname.is_empty() {
+                match find_branch(branches, bname) {
+                    .Some(existing) => { cur_branch = existing },
+                    .None => {
+                        let parent_head = branches[cur_branch].head
+                        let b_idx = branches.len()
+                        branches.push(GitBranch {
+                            name: move bname,
+                            head: parent_head,
+                            first_col: commits.len(),
+                        })
+                        cur_branch = b_idx
+                    },
+                }
+            }
+        } else if raw.starts_with("checkout ") || raw.starts_with("switch ") {
+            let rest = if raw.starts_with("checkout ") { raw[9u64..raw.len()].trim() } else { raw[7u64..raw.len()].trim() }
+            let bname = first_token(rest)
+            if find_branch(branches, bname) is .Some(b_idx) {
+                cur_branch = b_idx
+            }
+        } else if raw.starts_with("merge ") {
+            let rest = raw[6u64..raw.len()].trim()
+            let src_name = first_token(rest)
+            let p2: Option<u64> = match find_branch(branches, src_name) {
+                .Some(b_idx) => branches[b_idx].head,
+                .None => .None,
+            }
+            let id_in = extract_quoted_kv(raw, "id")
+            let id = if id_in.is_empty() { "merge" } else { id_in }
+            let tag = extract_quoted_kv(raw, "tag")
+            let col = commits.len()
+            let p1 = branches[cur_branch].head
+            commits.push(GitCommit {
+                id: move id,
+                tag: move tag,
+                branch: cur_branch,
+                col,
+                kind: .Merge,
+                parent1: p1,
+                parent2: p2,
+            })
+            branches[cur_branch].head = .Some(col)
+        } else if raw.starts_with("cherry-pick ") {
+            let src_id = extract_quoted_kv(raw, "id")
+            let tag = extract_quoted_kv(raw, "tag")
+            let p2 = find_commit_by_id(commits, src_id)
+            let col = commits.len()
+            let p1 = branches[cur_branch].head
+            let label = if src_id.is_empty() { "cherry" } else { src_id }
+            commits.push(GitCommit {
+                id: move label,
+                tag: move tag,
+                branch: cur_branch,
+                col,
+                kind: .Highlight,
+                parent1: p1,
+                parent2: p2,
+            })
+            branches[cur_branch].head = .Some(col)
+        }
+    }
+
+    if commits.is_empty() {
+        fail DiagramError { message: "gitGraph has no commits" }
+    }
+
+    // Geometry
+    let margin: f32 = style.padding + 10.0f32
+    let lane_h: f32 = 58.0f32
+    let col_w: f32 = 76.0f32
+    let radius: f32 = 10.0f32
+
+    let label_col_w: f32 = 84.0f32
+    for bi in 0u64..branches.len() {
+        label_col_w = std.f32.max(label_col_w, est_text_w(branches[bi].name, style.edge_font_pt) + 28.0f32)
+    }
+
+    let track_x0 = margin + label_col_w + 18.0f32
+    let track_y0 = margin + 28.0f32
+    let total_w = track_x0 + commits.len().to_f32() * col_w + margin + 12.0f32
+    let total_h = track_y0 + branches.len().to_f32() * lane_h + margin + 10.0f32
+
+    let sc = mermaid.Scene {
+        width: total_w,
+        height: total_h,
+    }
+
+    // Branch name pills & subtle horizontal guide rails
+    for bi in 0u64..branches.len() {
+        let by = track_y0 + bi.to_f32() * lane_h
+        let bcol = branch_palette_color(bi, style)
+        let pill_fill = blend_rgba(style.node_fill, bcol, 0.22f32)
+        let pw = est_text_w(branches[bi].name, style.edge_font_pt) + 18.0f32
+        let ph: f32 = 24.0f32
+        scene_rect_fill(mut sc, margin, by - ph * 0.5f32, pw, ph, 5.0f32, .Rounded, pill_fill, 2u8)
+        scene_box_outline(mut sc, margin, by - ph * 0.5f32, pw, ph, 5.0f32, bcol, 1.3f32, 2u8)
+        scene_label(mut sc, branches[bi].name, margin, by - ph * 0.5f32, pw, ph, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16, mono: true }, .Center, style.text)
+
+        let rail_col = blend_rgba(style.surface_border, style.surface, 0.45f32)
+        scene_rect_fill(mut sc, track_x0 - 12.0f32, by - 0.5f32, total_w - margin - track_x0 + 12.0f32, 1.0f32, 0.0f32, .Sharp, rail_col, 0u8)
+    }
+
+    // Commit-to-parent edges clipped cleanly to commit-circle radii so strokes never overlap dot interiors
+    for ci in 0u64..commits.len() {
+        let c = commits[ci]
+        let cx = track_x0 + c.col.to_f32() * col_w
+        let cy = track_y0 + c.branch.to_f32() * lane_h
+        let bcol = branch_palette_color(c.branch, style)
+        let cr = if c.kind == .Merge { radius + 1.5f32 } else { radius }
+
+        if c.parent1 is .Some(p_idx) {
+            let p = commits[p_idx]
+            let px = track_x0 + p.col.to_f32() * col_w
+            let py = track_y0 + p.branch.to_f32() * lane_h
+            let pr = if p.kind == .Merge { radius + 1.5f32 } else { radius }
+            if p.branch == c.branch {
+                if cx - cr > px + pr {
+                    scene_line(mut sc, px + pr, py, cx - cr, cy, bcol, 3.0f32, 0.0f32, 1u8)
+                }
+            } else {
+                let dir: f32 = if cy > py { 1.0f32 } else { -1.0f32 }
+                // Drop cleanly from parent toward child lane, then curve horizontally into child
+                scene_quad(mut sc, px, py + dir * pr, px + 6.0f32, cy, cx - cr, cy, bcol, 3.0f32, 0.0f32, 1u8)
+            }
+        }
+        if c.parent2 is .Some(p_idx) {
+            let p = commits[p_idx]
+            let px = track_x0 + p.col.to_f32() * col_w
+            let py = track_y0 + p.branch.to_f32() * lane_h
+            let pr = if p.kind == .Merge { radius + 1.5f32 } else { radius }
+            let pcol = branch_palette_color(p.branch, style)
+            let dash: f32 = if c.kind == .Highlight { 6.0f32 } else { 0.0f32 }
+            let dir: f32 = if cy > py { -1.0f32 } else { 1.0f32 }
+            scene_quad(mut sc, px + pr, py, cx - 6.0f32, py, cx, cy + dir * cr, pcol, 2.5f32, dash, 1u8)
+        }
+    }
+
+    // Commit dots, IDs, and tags
+    for ci in 0u64..commits.len() {
+        let c = commits[ci]
+        let cx = track_x0 + c.col.to_f32() * col_w
+        let cy = track_y0 + c.branch.to_f32() * lane_h
+        let bcol = branch_palette_color(c.branch, style)
+
+        match c.kind {
+            .Normal => {
+                scene_rect_fill(mut sc, cx - radius, cy - radius, radius * 2.0f32, radius * 2.0f32, radius, .Circle, bcol, 2u8)
+                scene_rect_fill(mut sc, cx - 3.5f32, cy - 3.5f32, 7.0f32, 7.0f32, 3.5f32, .Circle, style.surface, 2u8)
+            },
+            .Merge => {
+                scene_rect_fill(mut sc, cx - radius - 1.5f32, cy - radius - 1.5f32, (radius + 1.5f32) * 2.0f32, (radius + 1.5f32) * 2.0f32, radius + 1.5f32, .Circle, style.surface, 2u8)
+                sc.strokes.push(mermaid.Stroke {
+                    p0: mermaid.Pt { x: cx, y: cy },
+                    ctrl: mermaid.Pt { x: 0.0f32, y: std.f32.TAU },
+                    p1: mermaid.Pt { x: radius + 1.0f32, y: 0.0f32 },
+                    color: bcol,
+                    width: 2.6f32,
+                    kind: .Arc,
+                    layer: 2u8,
+                })
+                scene_rect_fill(mut sc, cx - 4.5f32, cy - 4.5f32, 9.0f32, 9.0f32, 4.5f32, .Circle, bcol, 2u8)
+            },
+            .Highlight => {
+                scene_rect_fill(mut sc, cx - radius, cy - radius, radius * 2.0f32, radius * 2.0f32, 3.0f32, .Rounded, bcol, 2u8)
+                scene_box_outline(mut sc, cx - radius, cy - radius, radius * 2.0f32, radius * 2.0f32, 3.0f32, style.text, 1.5f32, 2u8)
+            },
+            .Reverse => {
+                scene_rect_fill(mut sc, cx - radius, cy - radius, radius * 2.0f32, radius * 2.0f32, radius, .Circle, style.surface, 2u8)
+                sc.strokes.push(mermaid.Stroke {
+                    p0: mermaid.Pt { x: cx, y: cy },
+                    ctrl: mermaid.Pt { x: 0.0f32, y: std.f32.TAU },
+                    p1: mermaid.Pt { x: radius, y: 0.0f32 },
+                    color: bcol,
+                    width: 2.2f32,
+                    kind: .Arc,
+                    layer: 2u8,
+                })
+                scene_line(mut sc, cx - 4.5f32, cy - 4.5f32, cx + 4.5f32, cy + 4.5f32, bcol, 2.0f32, 0.0f32, 2u8)
+                scene_line(mut sc, cx + 4.5f32, cy - 4.5f32, cx - 4.5f32, cy + 4.5f32, bcol, 2.0f32, 0.0f32, 2u8)
+            },
+        }
+
+        // Commit ID label underneath dot
+        let lw = std.f32.max(48.0f32, est_text_w(c.id, 10.0f32) + 6.0f32)
+        scene_label(mut sc, c.id, cx - lw * 0.5f32, cy + radius + 4.0f32, lw, 16.0f32, mermaid.FontSpec { size_pt: 10.0f32, weight: 400u16, mono: true }, .Center, style.muted)
+
+        // Optional Tag pill above dot
+        if !c.tag.is_empty() {
+            let tw = est_text_w(c.tag, 10.0f32) + 12.0f32
+            let th: f32 = 18.0f32
+            let ty = cy - radius - th - 5.0f32
+            scene_rect_fill(mut sc, cx - tw * 0.5f32, ty, tw, th, 4.0f32, .Rounded, style.label_bg, 3u8)
+            scene_box_outline(mut sc, cx - tw * 0.5f32, ty, tw, th, 4.0f32, bcol, 1.2f32, 3u8)
+            scene_label(mut sc, c.tag, cx - tw * 0.5f32, ty, tw, th, mermaid.FontSpec { size_pt: 10.0f32, weight: 700u16, mono: true }, .Center, style.text)
+        }
+    }
+
+    sc
+}

@@ -117,12 +117,130 @@ priv fn glyph_strokes(ch: u8) -> str {
     else { "0.6,1.6 4.2,1.6 4.2,7.6 0.6,7.6 0.6,1.6" }
 }
 
+@derive(Copy, Eq)
+priv enum Accent {
+    None
+    Acute
+    Grave
+    Circumflex
+    Umlaut
+    Tilde
+    Ring
+    Cedilla
+}
+
+/// Maps Latin-1 accented codepoints to `(base_ascii, accent)`.
+priv fn decompose_latin1(cp: u32) -> Option<(u8, Accent)> {
+    // Uppercase accented
+    if cp == 0x00C0u32 { .Some(('A', .Grave)) }
+    else if cp == 0x00C1u32 { .Some(('A', .Acute)) }
+    else if cp == 0x00C2u32 { .Some(('A', .Circumflex)) }
+    else if cp == 0x00C3u32 { .Some(('A', .Tilde)) }
+    else if cp == 0x00C4u32 { .Some(('A', .Umlaut)) }
+    else if cp == 0x00C5u32 { .Some(('A', .Ring)) }
+    else if cp == 0x00C7u32 { .Some(('C', .Cedilla)) }
+    else if cp == 0x00C8u32 { .Some(('E', .Grave)) }
+    else if cp == 0x00C9u32 { .Some(('E', .Acute)) }
+    else if cp == 0x00CAu32 { .Some(('E', .Circumflex)) }
+    else if cp == 0x00CBu32 { .Some(('E', .Umlaut)) }
+    else if cp == 0x00CCu32 { .Some(('I', .Grave)) }
+    else if cp == 0x00CDu32 { .Some(('I', .Acute)) }
+    else if cp == 0x00CEu32 { .Some(('I', .Circumflex)) }
+    else if cp == 0x00CFu32 { .Some(('I', .Umlaut)) }
+    else if cp == 0x00D1u32 { .Some(('N', .Tilde)) }
+    else if cp == 0x00D2u32 { .Some(('O', .Grave)) }
+    else if cp == 0x00D3u32 { .Some(('O', .Acute)) }
+    else if cp == 0x00D4u32 { .Some(('O', .Circumflex)) }
+    else if cp == 0x00D5u32 { .Some(('O', .Tilde)) }
+    else if cp == 0x00D6u32 { .Some(('O', .Umlaut)) }
+    else if cp == 0x00D9u32 { .Some(('U', .Grave)) }
+    else if cp == 0x00DAu32 { .Some(('U', .Acute)) }
+    else if cp == 0x00DBu32 { .Some(('U', .Circumflex)) }
+    else if cp == 0x00DCu32 { .Some(('U', .Umlaut)) }
+    // Lowercase accented
+    else if cp == 0x00E0u32 { .Some(('a', .Grave)) }
+    else if cp == 0x00E1u32 { .Some(('a', .Acute)) }
+    else if cp == 0x00E2u32 { .Some(('a', .Circumflex)) }
+    else if cp == 0x00E3u32 { .Some(('a', .Tilde)) }
+    else if cp == 0x00E4u32 { .Some(('a', .Umlaut)) }
+    else if cp == 0x00E5u32 { .Some(('a', .Ring)) }
+    else if cp == 0x00E7u32 { .Some(('c', .Cedilla)) }
+    else if cp == 0x00E8u32 { .Some(('e', .Grave)) }
+    else if cp == 0x00E9u32 { .Some(('e', .Acute)) }
+    else if cp == 0x00EAu32 { .Some(('e', .Circumflex)) }
+    else if cp == 0x00EBu32 { .Some(('e', .Umlaut)) }
+    else if cp == 0x00ECu32 { .Some(('i', .Grave)) }
+    else if cp == 0x00EDu32 { .Some(('i', .Acute)) }
+    else if cp == 0x00EEu32 { .Some(('i', .Circumflex)) }
+    else if cp == 0x00EFu32 { .Some(('i', .Umlaut)) }
+    else if cp == 0x00F1u32 { .Some(('n', .Tilde)) }
+    else if cp == 0x00F2u32 { .Some(('o', .Grave)) }
+    else if cp == 0x00F3u32 { .Some(('o', .Acute)) }
+    else if cp == 0x00F4u32 { .Some(('o', .Circumflex)) }
+    else if cp == 0x00F5u32 { .Some(('o', .Tilde)) }
+    else if cp == 0x00F6u32 { .Some(('o', .Umlaut)) }
+    else if cp == 0x00F9u32 { .Some(('u', .Grave)) }
+    else if cp == 0x00FAu32 { .Some(('u', .Acute)) }
+    else if cp == 0x00FBu32 { .Some(('u', .Circumflex)) }
+    else if cp == 0x00FCu32 { .Some(('u', .Umlaut)) }
+    else if cp == 0x00FFu32 { .Some(('y', .Umlaut)) }
+    else { .None }
+}
+
+priv fn accent_strokes(acc: Accent, is_upper: bool) -> str {
+    let top = if is_upper { -0.4f32 } else { 1.6f32 }
+    match acc {
+        .None => "",
+        .Acute => if is_upper { "1.8,0.2 3.2,-0.8" } else { "1.8,2.3 3.2,1.2" },
+        .Grave => if is_upper { "3.0,0.2 1.6,-0.8" } else { "3.0,2.3 1.6,1.2" },
+        .Circumflex => if is_upper { "1.2,0.1 2.4,-0.8 3.6,0.1" } else { "1.2,2.3 2.4,1.3 3.6,2.3" },
+        .Umlaut => if is_upper { "1.4,-0.3 1.6,-0.3;3.2,-0.3 3.4,-0.3" } else { "1.4,1.7 1.6,1.7;3.2,1.7 3.4,1.7" },
+        .Tilde => if is_upper { "1.0,-0.2 1.9,-0.7 2.9,0.0 3.8,-0.5" } else { "1.0,1.9 1.9,1.3 2.9,2.1 3.8,1.5" },
+        .Ring => if is_upper { "2.0,-0.8 2.8,-0.8 2.8,0.0 2.0,0.0 2.0,-0.8" } else { "2.0,1.2 2.8,1.2 2.8,2.0 2.0,2.0 2.0,1.2" },
+        .Cedilla => { let _ = top; "2.4,8.0 2.4,9.1 3.1,9.5 2.1,9.9" },
+    }
+}
+
+priv fn unicode_symbol_strokes(cp: u32) -> Option<(str, f32)> {
+    if cp == 0x00DFu32 { .Some(("0.6,8 0.6,2.1 1.6,1 3.1,1 4.0,1.9 4.0,3.2 2.6,4.2 3.9,4.9 4.4,6.0 4.4,7.1 3.3,8 1.9,8", 5.4f32)) } // ß
+    else if cp == 0x00D7u32 { .Some(("0.8,3.2 4.0,6.4;4.0,3.2 0.8,6.4", 5.2f32)) } // ×
+    else if cp == 0x00F7u32 { .Some(("0.6,4.8 4.2,4.8;2.4,2.8 2.4,3.2;2.4,6.4 2.4,6.8", 5.2f32)) } // ÷
+    else if cp == 0x00B1u32 { .Some(("0.6,4.2 4.2,4.2;2.4,2.4 2.4,6.0;0.6,7.4 4.2,7.4", 5.2f32)) } // ±
+    else if cp == 0x00B0u32 { .Some(("1.4,1.2 2.8,1.2 2.8,2.6 1.4,2.6 1.4,1.2", 4.0f32)) } // °
+    else if cp == 0x00B7u32 || cp == 0x2022u32 { .Some(("1.2,4.5 2.0,4.5 2.0,5.3 1.2,5.3 1.2,4.5", 3.4f32)) } // · •
+    else if cp == 0x2013u32 { .Some(("0.5,4.9 4.7,4.9", 5.2f32)) } // –
+    else if cp == 0x2014u32 { .Some(("0.2,4.9 6.0,4.9", 6.4f32)) } // —
+    else if cp == 0x2018u32 || cp == 0x2019u32 { .Some(("1.4,1.0 1.4,3.0", 2.8f32)) } // ‘ ’
+    else if cp == 0x201Cu32 || cp == 0x201Du32 { .Some(("1.0,1.0 1.0,3.0;2.8,1.0 2.8,3.0", 4.2f32)) } // “ ”
+    else if cp == 0x2026u32 { .Some(("0.6,7.6 0.9,7.6;2.4,7.6 2.7,7.6;4.2,7.6 4.5,7.6", 5.4f32)) } // …
+    else if cp == 0x2192u32 { .Some(("0.4,4.9 5.6,4.9;3.8,3.1 5.6,4.9 3.8,6.7", 6.4f32)) } // →
+    else if cp == 0x2190u32 { .Some(("5.6,4.9 0.4,4.9;2.2,3.1 0.4,4.9 2.2,6.7", 6.4f32)) } // ←
+    else if cp == 0x2191u32 { .Some(("2.4,8.0 2.4,1.4;0.8,3.2 2.4,1.4 4.0,3.2", 5.2f32)) } // ↑
+    else if cp == 0x2193u32 { .Some(("2.4,1.4 2.4,8.0;0.8,6.2 2.4,8.0 4.0,6.2", 5.2f32)) } // ↓
+    else if cp == 0x2248u32 { .Some(("0.4,3.8 1.5,2.9 2.9,3.9 4.2,3.1;0.4,6.0 1.5,5.1 2.9,6.1 4.2,5.3", 5.2f32)) } // ≈
+    else if cp == 0x20ACu32 { .Some(("4.6,2.2 3.5,1 1.8,1 0.7,2.4 0.7,6.6 1.8,8 3.5,8 4.6,6.8;0.1,3.8 3.8,3.8;0.1,5.4 3.4,5.4", 5.4f32)) } // €
+    else { .None }
+}
+
+priv fn codepoint_advance(cp: u32) -> f32 {
+    if cp < 128u32 {
+        return glyph_advance(cp.to_u8())
+    }
+    if decompose_latin1(cp) is .Some((base, _)) {
+        return glyph_advance(base)
+    }
+    if unicode_symbol_strokes(cp) is .Some((_, adv)) {
+        return adv
+    }
+    5.4f32
+}
+
 /// Measures text width in points for a given `font_pt`.
 pub fn measure_stroke_text(text: str, font_pt: f32) -> f32 {
     let scale = font_pt / 9.2f32
     let total: f32 = 0.0f32
-    for i in 0u64..text.len() {
-        total += glyph_advance(text.byte(i)) * scale
+    for cp in text.chars() {
+        total += codepoint_advance(cp) * scale
     }
     total
 }
@@ -133,7 +251,7 @@ priv fn push_f32_2(mut out: std.bytes.Bytes, v: f32) {
     out.push_str(buf)
 }
 
-/// Emits crisp vector `<path>` strokes for `lbl` into an SVG byte buffer.
+/// Emits crisp vector `<path>` strokes for `lbl` into an SVG byte buffer (ASCII + Latin-1 + symbols).
 pub fn append_label_svg_paths(mut out: std.bytes.Bytes, lbl: mermaid.Label) {
     if lbl.text.is_empty() { return }
     let font_pt = if std.f32.is_finite(lbl.font.size_pt) && lbl.font.size_pt > 1.0f32 { lbl.font.size_pt } else { 12.0f32 }
@@ -150,13 +268,28 @@ pub fn append_label_svg_paths(mut out: std.bytes.Bytes, lbl: mermaid.Label) {
 
     let path_data = std.bytes.Bytes.with_capacity(lbl.text.len() * 48u64)
     let pen_x = start_x
-    for i in 0u64..lbl.text.len() {
-        let ch = lbl.text.byte(i)
-        let strokes = glyph_strokes(ch)
-        if !strokes.is_empty() {
-            append_glyph_path(mut path_data, strokes, pen_x, origin_y, scale)
+    for cp in lbl.text.chars() {
+        if cp < 128u32 {
+            let strokes = glyph_strokes(cp.to_u8())
+            if !strokes.is_empty() {
+                append_glyph_path(mut path_data, strokes, pen_x, origin_y, scale)
+            }
+        } else if decompose_latin1(cp) is .Some((base, acc)) {
+            let base_s = glyph_strokes(base)
+            if !base_s.is_empty() {
+                append_glyph_path(mut path_data, base_s, pen_x, origin_y, scale)
+            }
+            let is_up = base >= 'A' && base <= 'Z'
+            let acc_s = accent_strokes(acc, is_up)
+            if !acc_s.is_empty() {
+                append_glyph_path(mut path_data, acc_s, pen_x, origin_y, scale)
+            }
+        } else if unicode_symbol_strokes(cp) is .Some((sym_s, _)) {
+            append_glyph_path(mut path_data, sym_s, pen_x, origin_y, scale)
+        } else {
+            append_glyph_path(mut path_data, glyph_strokes(0u8), pen_x, origin_y, scale)
         }
-        pen_x += glyph_advance(ch) * scale
+        pen_x += codepoint_advance(cp) * scale
     }
 
     if path_data.is_empty() { return }

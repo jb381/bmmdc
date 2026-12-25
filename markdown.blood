@@ -21,7 +21,7 @@ priv fn is_fence_open(line: str) -> Option<(u8, u64, bool)> {
     }
     if i >= n { return .None }
     let ch = line.byte(i)
-    if ch != '`' && ch != '~' { return .None }
+    if ch != '`' && ch != '~' && ch != ':' { return .None }
     let run_start = i
     while i < n && line.byte(i) == ch {
         i += 1u64
@@ -29,9 +29,11 @@ priv fn is_fence_open(line: str) -> Option<(u8, u64, bool)> {
     let fence_len = i - run_start
     if fence_len < 3u64 { return .None }
 
-    // Info string after fence
+    // Info string after fence (` ```mermaid `, ` ~~~mermaid `, or ` :::mermaid `)
     let rest = to_ascii_lower(line[i..n].trim())
     let is_mermaid = rest == "mermaid" || rest.starts_with("mermaid ") || rest.starts_with("mermaid\t") || rest.starts_with("mermaid{")
+    // Only treat `:::` as a fence when it explicitly opens a mermaid directive
+    if ch == ':' && !is_mermaid { return .None }
     .Some((ch, fence_len, is_mermaid))
 }
 

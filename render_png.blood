@@ -1,21 +1,23 @@
 /// Pure-Blood anti-aliased PNG renderer.
 ///
 /// Converts `mermaid.Scene` to a self-contained SVG with vector stroke glyphs for every
-/// label, rasterizes it to RGBA8 via `pkg/svg`'s analytic anti-aliased scanline rasterizer,
-/// and encodes PNG bytes via `pkg/image` — zero Chromium, zero external fonts, zero FFI.
+/// label and explicitly segmented dashed paths (so dashed strokes render crisply in PNG),
+/// rasterizes to RGBA8 via `pkg/svg`'s analytic anti-aliased scanline rasterizer, and
+/// encodes PNG bytes via `pkg/image` — zero Chromium, zero external fonts, zero FFI.
 namespace bmmdc
 
 pub struct PngError {
     pub message: str
 }
 
-/// Removes `<text ...>...</text>` elements from SVG markup so vector stroke paths replace them.
-priv fn strip_text_tags(inner: str) -> str {
+/// Removes `<text ...>` and `stroke-dasharray="..."` elements so vector glyphs and
+/// explicitly segmented dashed paths replace them cleanly for `pkg/svg`.
+priv fn strip_text_and_dashed_tags(inner: str) -> str {
     let lines = inner.split("\n")
     let out = std.bytes.Bytes.with_capacity(inner.len())
     for i in 0u64..lines.len() {
         let line = lines[i]
-        if line.starts_with("<text ") {
+        if line.starts_with("<text ") || line.contains("stroke-dasharray=") {
             continue
         }
         out.push_str(line)
@@ -26,11 +28,103 @@ priv fn strip_text_tags(inner: str) -> str {
     std.bytes.Bytes.into_str_lossy(move out)
 }
 
-/// Builds a pure-vector SVG document (shapes + anti-aliased vector glyph paths) ready for `pkg/svg`.
+priv fn append_dashed_polyline(mut path_d: std.bytes.Bytes, pts: Vec<mermaid.Pt>, on_len: f32, off_len: f32) {
+    if pts.len() < 2u64 { return }
+    let period = on_len + off_len
+    if period <= 0.1f32 { return }
+    let dist_acc: f32 = 0.0f32
+    for i in 0u64..(pts.len() - 1u64) {
+        let a = pts[i]
+        let b = pts[i + 1u64]
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let seg_len = std.f32.sqrt(dx * dx + dy * dy)
+        if seg_len < 0.01f32 { continue }
+        let ux = dx / seg_len
+        let uy = dy / seg_len
+        let pos: f32 = 0.0f32
+        while pos < seg_len {
+            let phase = (dist_acc + pos) % period
+            if phase < on_len {
+                let rem_on = on_len - phase
+                let step = std.f32.min(rem_on, seg_len - pos)
+                let x0 = a.x + ux * pos
+                let y0 = a.y + uy * pos
+                let x1 = a.x + ux * (pos + step)
+                let y1 = a.y + uy * (pos + step)
+                if !path_d.is_empty() { path_d.push_byte(' ') }
+                path_d.push_str("M "); push_f32_png(mut path_d, x0); path_d.push_byte(' '); push_f32_png(mut path_d, y0)
+                path_d.push_str(" L "); push_f32_png(mut path_d, x1); path_d.push_byte(' '); push_f32_png(mut path_d, y1)
+                pos += step
+            } else {
+                let rem_off = period - phase
+                let step = std.f32.min(rem_off, seg_len - pos)
+                pos += step
+            }
+        }
+        dist_acc += seg_len
+    }
+}
+
+priv fn append_dashed_stroke_svg(mut out: std.bytes.Bytes, st: mermaid.Stroke) {
+    let duty = std.f32.clamp(st.dash_duty, 0.1f32, 0.9f32)
+    let on_len = std.f32.max(1.5f32, st.dash_period * duty)
+    let off_len = std.f32.max(1.5f32, st.dash_period - on_len)
+
+    let pts: Vec<mermaid.Pt> = []
+    match st.kind {
+        .Line => {
+            pts.push(st.p0)
+            pts.push(st.p1)
+        },
+        .QuadBezier => {
+            let steps: u64 = 16u64
+            for k in 0u64..=steps {
+                let t = k.to_f32() / steps.to_f32()
+                let u = 1.0f32 - t
+                let x = u * u * st.p0.x + 2.0f32 * u * t * st.ctrl.x + t * t * st.p1.x
+                let y = u * u * st.p0.y + 2.0f32 * u * t * st.ctrl.y + t * t * st.p1.y
+                pts.push(mermaid.Pt { x, y })
+            }
+        },
+        .Arc => {
+            let cx = st.p0.x; let cy = st.p0.y
+            let a0 = st.ctrl.x; let a1 = st.ctrl.y
+            let r = st.p1.x
+            if !std.f32.is_finite(r) || r <= 0.01f32 { return }
+            let steps: u64 = 24u64
+            for k in 0u64..=steps {
+                let t = k.to_f32() / steps.to_f32()
+                let a = a0 + (a1 - a0) * t
+                pts.push(mermaid.Pt { x: cx + r * std.f32.cos(a), y: cy + r * std.f32.sin(a) })
+            }
+        },
+    }
+
+    let path_d = std.bytes.Bytes.with_capacity(256u64)
+    append_dashed_polyline(mut path_d, pts, on_len, off_len)
+    if path_d.is_empty() { return }
+
+    out.push_str("<path d=\"")
+    out.push_bytes(path_d.view_of())
+    out.push_str("\" fill=\"none\" stroke=\"")
+    push_hex_color(mut out, st.color)
+    out.push_str("\" stroke-width=\"")
+    push_f32_png(mut out, st.width)
+    out.push_str(if st.round_cap { "\" stroke-linecap=\"round\"" } else { "\" stroke-linecap=\"butt\"" })
+    if st.color.a < 0.996f32 {
+        out.push_str(" stroke-opacity=\"")
+        push_f32_png(mut out, st.color.a)
+        out.push_byte('"')
+    }
+    out.push_str("/>\n")
+}
+
+/// Builds a pure-vector SVG document (shapes + segmented dashes + anti-aliased vector glyph paths) ready for `pkg/svg`.
 pub fn build_raster_svg(scene: mermaid.Scene, params: RenderParams) -> str {
     let vw = clamp_dim(scene.width)
     let vh = clamp_dim(scene.height)
-    let bare_inner = strip_text_tags(strip_svg_outer(mermaid.to_svg_bare(scene, params.style)))
+    let bare_inner = strip_text_and_dashed_tags(strip_svg_outer(mermaid.to_svg_bare(scene, params.style)))
 
     let out = std.bytes.Bytes.with_capacity(bare_inner.len() + scene.labels.len() * 256u64 + 512u64)
     out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")
@@ -55,6 +149,14 @@ pub fn build_raster_svg(scene: mermaid.Scene, params: RenderParams) -> str {
 
     out.push_str(bare_inner)
 
+    // Re-emit dashed strokes as real dash segments so pkg/svg renders them dashed
+    for i in 0u64..scene.strokes.len() {
+        let st = scene.strokes[i]
+        if std.f32.is_finite(st.dash_period) && st.dash_period > 0.05f32 {
+            append_dashed_stroke_svg(mut out, st)
+        }
+    }
+
     for i in 0u64..scene.labels.len() {
         append_label_svg_paths(mut out, scene.labels[i])
     }
@@ -73,7 +175,7 @@ priv fn push_f32_png(mut out: std.bytes.Bytes, v: f32) {
 pub fn render_scene_png(scene: mermaid.Scene, params: RenderParams) -> Vec<u8> fails { PngError } {
     let vw = clamp_dim(scene.width)
     let vh = clamp_dim(scene.height)
-    let (out_w, out_h) = compute_output_dims(vw, vh, params.width, params.height, params.scale)
+    let (out_w, out_h) = compute_output_dims(vw, vh, params.width, params.height, params.max_size, params.scale)
     let px_w = std.num.max(1u64, (out_w + 0.5f32).to_u64())
     let px_h = std.num.max(1u64, (out_h + 0.5f32).to_u64())
 

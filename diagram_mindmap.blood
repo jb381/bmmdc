@@ -1,0 +1,259 @@
+/// Pure-Blood `mindmap` indentation-tree parser, balanced horizontal tree layout, and `mermaid.Scene` builder.
+namespace bmmdc
+
+@derive(Copy, Eq, Show)
+priv enum MindShape {
+    Default
+    Rounded
+    Rect
+    Circle
+    Hexagon
+}
+
+priv struct MindNode {
+    priv text: str
+    priv shape: MindShape
+    priv indent: u64
+    priv parent: Option<u64> = .None
+    priv branch_color_idx: u64 = 0u64
+    priv depth: u64 = 0u64
+    priv w: f32 = 96.0f32
+    priv h: f32 = 34.0f32
+    priv subtree_h: f32 = 34.0f32
+    priv x: f32 = 0.0f32
+    priv y: f32 = 0.0f32
+}
+
+priv fn count_indent(line: str) -> u64 {
+    let cols: u64 = 0u64
+    for i in 0u64..line.len() {
+        let b = line.byte(i)
+        if b == ' ' { cols += 1u64 }
+        else if b == '\t' { cols += 4u64 }
+        else { break }
+    }
+    cols
+}
+
+priv fn parse_mind_node_label(raw: str) -> (str, MindShape) {
+    let t = raw.trim()
+    // Strip optional leading node id before shape delimiter: e.g. `root((Mindmap))`
+    let delim_pos: Option<u64> = .None
+    for i in 0u64..t.len() {
+        let b = t.byte(i)
+        if b == '(' || b == '[' || b == '{' || b == ')' {
+            delim_pos = .Some(i)
+            break
+        }
+        if b == ' ' { break }
+    }
+    let body = match delim_pos {
+        .Some(pos) => t[pos..t.len()].clone(),
+        .None => t.clone(),
+    }
+    if body.starts_with("((") && body.ends_with("))") && body.len() > 4u64 {
+        return (body[2u64..body.len() - 2u64].trim(), .Circle)
+    }
+    if body.starts_with("{{") && body.ends_with("}}") && body.len() > 4u64 {
+        return (body[2u64..body.len() - 2u64].trim(), .Hexagon)
+    }
+    if body.starts_with("))") && body.ends_with("((") && body.len() > 4u64 {
+        return (body[2u64..body.len() - 2u64].trim(), .Rounded)
+    }
+    if body.starts_with(")") && body.ends_with("(") && body.len() > 2u64 {
+        return (body[1u64..body.len() - 1u64].trim(), .Rounded)
+    }
+    if body.starts_with("(") && body.ends_with(")") && body.len() > 2u64 {
+        return (body[1u64..body.len() - 1u64].trim(), .Rounded)
+    }
+    if body.starts_with("[") && body.ends_with("]") && body.len() > 2u64 {
+        return (body[1u64..body.len() - 1u64].trim(), .Rect)
+    }
+    (t, .Default)
+}
+
+priv fn mind_branch_color(idx: u64, style: mermaid.Style) -> color.Rgba {
+    let slot = idx % 6u64
+    if slot == 0u64 { style.node_border }
+    else if slot == 1u64 { color.from_rgba_u32(0x10b981ff) }
+    else if slot == 2u64 { color.from_rgba_u32(0x3b82f6ff) }
+    else if slot == 3u64 { color.from_rgba_u32(0xf59e0bff) }
+    else if slot == 4u64 { color.from_rgba_u32(0xa855f7ff) }
+    else { color.from_rgba_u32(0x06b6d4ff) }
+}
+
+/// Parses and lays out a `mindmap` into a `mermaid.Scene`.
+pub fn render_mindmap_scene(src: str, header_line_idx: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let nodes: Vec<MindNode> = []
+    let stack: Vec<u64> = []
+    let top_branch_seq: u64 = 0u64
+
+    for idx in (header_line_idx + 1u64)..lines.len() {
+        let raw_line = lines[idx]
+        let trimmed = raw_line.trim()
+        if trimmed.is_empty() || trimmed.starts_with("%%") || trimmed.starts_with("::icon(") || trimmed.starts_with(":::") {
+            continue
+        }
+        let ind = count_indent(raw_line)
+        let (label, shape) = parse_mind_node_label(trimmed)
+        if label.is_empty() { continue }
+
+        while !stack.is_empty() {
+            let top = stack[stack.len() - 1u64]
+            if nodes[top].indent >= ind {
+                let _ = try { stack.pop()? } catch { std.NotFound { .. } => break }
+            } else {
+                break
+            }
+        }
+
+        let parent: Option<u64> = if stack.is_empty() { .None } else { .Some(stack[stack.len() - 1u64]) }
+        let depth: u64 = match parent {
+            .Some(p) => nodes[p].depth + 1u64,
+            .None => 0u64,
+        }
+        let branch_idx: u64 = match parent {
+            .None => 0u64,
+            .Some(p) => {
+                if depth == 1u64 {
+                    let b = top_branch_seq
+                    top_branch_seq += 1u64
+                    b
+                } else {
+                    nodes[p].branch_color_idx
+                }
+            },
+        }
+
+        let pt = if depth == 0u64 { style.font_pt + 2.0f32 } else if depth == 1u64 { style.font_pt } else { style.edge_font_pt }
+        let pad_x: f32 = if depth == 0u64 { 22.0f32 } else { 14.0f32 }
+        let w = std.f32.max(74.0f32, est_text_w(label, pt) + pad_x * 2.0f32)
+        let h: f32 = if shape == .Circle { std.f32.max(44.0f32, w * 0.55f32) }
+            else if depth == 0u64 { 42.0f32 }
+            else { 30.0f32 }
+
+        let node_idx = nodes.len()
+        nodes.push(MindNode {
+            text: move label,
+            shape,
+            indent: ind,
+            parent,
+            branch_color_idx: branch_idx,
+            depth,
+            w,
+            h,
+            subtree_h: h,
+        })
+        stack.push(node_idx)
+    }
+
+    if nodes.is_empty() {
+        fail DiagramError { message: "mindmap has no nodes" }
+    }
+
+    let n = nodes.len()
+    let v_gap: f32 = 16.0f32
+    let h_gap: f32 = 44.0f32
+
+    // Compute subtree heights bottom-up (since children always follow parents in index order)
+    let ri = n
+    while ri > 0u64 {
+        ri -= 1u64
+        let child_sum: f32 = 0.0f32
+        let child_cnt: u64 = 0u64
+        for j in (ri + 1u64)..n {
+            if nodes[j].parent == .Some(ri) {
+                if child_cnt > 0u64 { child_sum += v_gap }
+                child_sum += nodes[j].subtree_h
+                child_cnt += 1u64
+            }
+        }
+        nodes[ri].subtree_h = std.f32.max(nodes[ri].h, child_sum)
+    }
+
+    // Position nodes left-to-right top-down
+    let margin: f32 = style.padding + 10.0f32
+    let next_child_y: Vec<f32> = Vec.filled(n, 0.0f32)
+    let root_cur_y = margin
+
+    let max_x: f32 = 0.0f32
+    let max_y: f32 = 0.0f32
+
+    for i in 0u64..n {
+        match nodes[i].parent {
+            .None => {
+                nodes[i].x = margin
+                nodes[i].y = root_cur_y + (nodes[i].subtree_h - nodes[i].h) * 0.5f32
+                next_child_y[i] = root_cur_y
+                root_cur_y += nodes[i].subtree_h + v_gap * 1.5f32
+            },
+            .Some(p) => {
+                let top_y = next_child_y[p]
+                nodes[i].x = nodes[p].x + nodes[p].w + h_gap
+                nodes[i].y = top_y + (nodes[i].subtree_h - nodes[i].h) * 0.5f32
+                next_child_y[i] = top_y
+                next_child_y[p] = top_y + nodes[i].subtree_h + v_gap
+            },
+        }
+        max_x = std.f32.max(max_x, nodes[i].x + nodes[i].w)
+        max_y = std.f32.max(max_y, nodes[i].y + nodes[i].h)
+    }
+
+    let total_w = max_x + margin
+    let total_h = max_y + margin
+
+    let sc = mermaid.Scene {
+        width: total_w,
+        height: total_h,
+    }
+
+    // Draw smooth Bezier branches first
+    for i in 0u64..n {
+        if nodes[i].parent is .Some(p) {
+            let par = nodes[p]
+            let ch = nodes[i]
+            let sx = par.x + par.w
+            let sy = par.y + par.h * 0.5f32
+            let ex = ch.x
+            let ey = ch.y + ch.h * 0.5f32
+            let mx = (sx + ex) * 0.5f32
+            let bcol = mind_branch_color(ch.branch_color_idx, style)
+            let sw: f32 = if ch.depth == 1u64 { 2.4f32 } else { 1.7f32 }
+            scene_quad(mut sc, sx, sy, mx, sy, mx, (sy + ey) * 0.5f32, bcol, sw, 0.0f32, 1u8)
+            scene_quad(mut sc, mx, (sy + ey) * 0.5f32, mx, ey, ex, ey, bcol, sw, 0.0f32, 1u8)
+        }
+    }
+
+    // Draw nodes
+    for i in 0u64..n {
+        let nd = nodes[i]
+        let bcol = if nd.depth == 0u64 { style.node_border } else { mind_branch_color(nd.branch_color_idx, style) }
+        let fill = if nd.depth == 0u64 {
+            blend_rgba(style.node_fill, bcol, 0.28f32)
+        } else if nd.depth == 1u64 {
+            blend_rgba(style.node_fill, bcol, 0.16f32)
+        } else {
+            style.node_fill
+        }
+        let rad: f32 = match nd.shape {
+            .Rect => 2.0f32,
+            .Circle => nd.h * 0.5f32,
+            .Rounded | .Hexagon => nd.h * 0.5f32,
+            .Default => if nd.depth <= 1u64 { 10.0f32 } else { 6.0f32 },
+        }
+        let corners: mermaid.CornerKind = match nd.shape {
+            .Rect => .Sharp,
+            .Circle => .Capsule,
+            _ => .Rounded,
+        }
+        scene_rect_fill(mut sc, nd.x, nd.y, nd.w, nd.h, rad, corners, fill, 2u8)
+        scene_box_outline(mut sc, nd.x, nd.y, nd.w, nd.h, rad, bcol, if nd.depth == 0u64 { 2.0f32 } else { 1.4f32 }, 2u8)
+
+        let pt = if nd.depth == 0u64 { style.font_pt + 2.0f32 } else if nd.depth == 1u64 { style.font_pt } else { style.edge_font_pt }
+        let wt: u16 = if nd.depth <= 1u64 { 700u16 } else { 400u16 }
+        scene_label(mut sc, nd.text, nd.x, nd.y, nd.w, nd.h, mermaid.FontSpec { size_pt: pt, weight: wt }, .Center, style.text)
+    }
+
+    sc
+}

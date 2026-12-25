@@ -11,10 +11,14 @@ pub enum CustomDiagramKind {
     Class
     Er
     Gantt
+    GitGraph
+    Mindmap
+    Timeline
 }
 
 /// Skips leading blank lines, `%%` comments, and optional `--- ... ---` frontmatter,
-/// returning the first custom diagram header if `src` is `classDiagram`, `erDiagram`, or `gantt`.
+/// returning the first custom diagram header if `src` is `classDiagram`, `erDiagram`,
+/// `gantt`, `gitGraph`, `mindmap`, or `timeline`.
 pub fn sniff_custom_diagram(src: str) -> Option<(CustomDiagramKind, u64)> {
     let lines = src.split("\n")
     let n = lines.len()
@@ -53,6 +57,15 @@ pub fn sniff_custom_diagram(src: str) -> Option<(CustomDiagramKind, u64)> {
         }
         if t == "gantt" || t.starts_with("gantt ") {
             return .Some((.Gantt, i))
+        }
+        if t == "gitGraph" || t.starts_with("gitGraph ") || t.starts_with("gitGraph:") {
+            return .Some((.GitGraph, i))
+        }
+        if t == "mindmap" || t.starts_with("mindmap ") {
+            return .Some((.Mindmap, i))
+        }
+        if t == "timeline" || t.starts_with("timeline ") {
+            return .Some((.Timeline, i))
         }
         return .None
     }

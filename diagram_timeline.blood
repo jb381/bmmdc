@@ -1,0 +1,201 @@
+/// Pure-Blood `timeline` diagram parser, horizontal milestone spine layout, and `mermaid.Scene` builder.
+namespace bmmdc
+
+priv struct TimelinePeriod {
+    priv label: str
+    priv section_idx: u64
+    priv events: Vec<str> = []
+    priv col_w: f32 = 148.0f32
+    priv x: f32 = 0.0f32
+}
+
+priv fn timeline_section_color(idx: u64, style: mermaid.Style) -> color.Rgba {
+    let slot = idx % 5u64
+    if slot == 0u64 { style.node_border }
+    else if slot == 1u64 { color.from_rgba_u32(0x10b981ff) }
+    else if slot == 2u64 { color.from_rgba_u32(0xf59e0bff) }
+    else if slot == 3u64 { color.from_rgba_u32(0x8b5cf6ff) }
+    else { color.from_rgba_u32(0x06b6d4ff) }
+}
+
+/// Parses and lays out a `timeline` diagram into a `mermaid.Scene`.
+pub fn render_timeline_scene(src: str, header_line_idx: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let title: Option<str> = .None
+    let sections: Vec<str> = []
+    let periods: Vec<TimelinePeriod> = []
+    let cur_sec: u64 = 0u64
+
+    for idx in (header_line_idx + 1u64)..lines.len() {
+        let raw = lines[idx].trim()
+        if raw.is_empty() || raw.starts_with("%%") { continue }
+        let lower = to_ascii_lower(raw)
+        if lower.starts_with("title ") {
+            title = .Some(raw[6u64..raw.len()].trim())
+            continue
+        }
+        if lower.starts_with("section ") {
+            sections.push(raw[8u64..raw.len()].trim())
+            cur_sec = sections.len() - 1u64
+            continue
+        }
+
+        if sections.is_empty() {
+            sections.push("")
+            cur_sec = 0u64
+        }
+
+        // Continuation line `: event` attaches to the previous period
+        if raw.starts_with(":") {
+            if !periods.is_empty() {
+                let ev = raw[1u64..raw.len()].trim()
+                if !ev.is_empty() {
+                    let last = periods.len() - 1u64
+                    periods[last].events.push(move ev)
+                }
+            }
+            continue
+        }
+
+        // `period : event1 : event2`
+        let parts = raw.split(":")
+        let period_lbl = parts[0u64].trim()
+        if period_lbl.is_empty() { continue }
+        let evs: Vec<str> = []
+        for pi in 1u64..parts.len() {
+            let e = parts[pi].trim()
+            if !e.is_empty() { evs.push(move e) }
+        }
+        periods.push(TimelinePeriod {
+            label: move period_lbl,
+            section_idx: cur_sec,
+            events: move evs,
+        })
+    }
+
+    if periods.is_empty() {
+        fail DiagramError { message: "timeline diagram has no periods" }
+    }
+
+    let margin: f32 = style.padding + 12.0f32
+    let title_h: f32 = if title is .Some(_) { 34.0f32 } else { 0.0f32 }
+    let has_named_sections = false
+    for si in 0u64..sections.len() {
+        if !sections[si].is_empty() { has_named_sections = true }
+    }
+    let sec_h: f32 = if has_named_sections { 34.0f32 } else { 0.0f32 }
+    let period_h: f32 = 34.0f32
+    let card_h: f32 = 32.0f32
+    let card_gap: f32 = 10.0f32
+    let col_gap: f32 = 22.0f32
+
+    let max_events: u64 = 0u64
+    let cur_x = margin
+    for p in mut periods {
+        let ev_cnt = measure_timeline_period(mut p, cur_x, style.font_pt, style.edge_font_pt)
+        cur_x += p.col_w + col_gap
+        if ev_cnt > max_events {
+            max_events = ev_cnt
+        }
+    }
+
+    let total_w = cur_x - col_gap + margin
+    let spine_y = margin + title_h + sec_h + period_h + 22.0f32
+    let events_top = spine_y + 22.0f32
+    let events_h = if max_events == 0u64 { 0.0f32 } else { max_events.to_f32() * (card_h + card_gap) }
+    let total_h = events_top + events_h + margin
+
+    let sc = mermaid.Scene {
+        title: title.clone(),
+        width: total_w,
+        height: total_h,
+    }
+
+    if title is .Some(t) {
+        scene_label(mut sc, t, 0.0f32, margin * 0.5f32, total_w, 24.0f32, mermaid.FontSpec { size_pt: style.title_font_pt, weight: 700u16 }, .Center, style.text)
+    }
+
+    // Section spanning headers
+    if has_named_sections {
+        let sec_y = margin + title_h
+        for si in 0u64..sections.len() {
+            if sections[si].is_empty() { continue }
+            let found = false
+            let x0: f32 = 0.0f32
+            let x1: f32 = 0.0f32
+            for pi in 0u64..periods.len() {
+                if periods[pi].section_idx != si { continue }
+                if !found {
+                    x0 = periods[pi].x
+                    found = true
+                }
+                x1 = periods[pi].x + periods[pi].col_w
+            }
+            if found {
+                let scol = timeline_section_color(si, style)
+                let sfill = blend_rgba(style.surface, scol, 0.14f32)
+                scene_rect_fill(mut sc, x0, sec_y, x1 - x0, 26.0f32, 5.0f32, .Rounded, sfill, 0u8)
+                scene_box_outline(mut sc, x0, sec_y, x1 - x0, 26.0f32, 5.0f32, scol, 1.0f32, 0u8)
+                scene_label(mut sc, sections[si], x0, sec_y, x1 - x0, 26.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Center, scol)
+            }
+        }
+    }
+
+    // Horizontal timeline spine segments between milestone dots + trailing arrowhead
+    let dot_r: f32 = 6.5f32
+    for pi in 0u64..(periods.len() - 1u64) {
+        let x0 = periods[pi].x + periods[pi].col_w * 0.5f32 + dot_r
+        let x1 = periods[pi + 1u64].x + periods[pi + 1u64].col_w * 0.5f32 - dot_r
+        if x1 > x0 {
+            scene_line(mut sc, x0, spine_y, x1, spine_y, style.line, 2.2f32, 0.0f32, 1u8)
+        }
+    }
+    let last_p = periods[periods.len() - 1u64]
+    let last_cx = last_p.x + last_p.col_w * 0.5f32
+    let spine_x1 = last_cx + 26.0f32
+    scene_line(mut sc, last_cx + dot_r, spine_y, spine_x1, spine_y, style.line, 2.2f32, 0.0f32, 1u8)
+    scene_arrow_tri(mut sc, spine_x1 + 4.0f32, spine_y, last_cx, spine_y, 9.0f32, 4.5f32, style.line, false, style.surface, 2u8)
+
+    // Period headers, milestone dots, and vertical event cards
+    let period_y = margin + title_h + sec_h
+    for pi in 0u64..periods.len() {
+        let p = periods[pi]
+        let cx = p.x + p.col_w * 0.5f32
+        let scol = timeline_section_color(p.section_idx, style)
+        let pfill = blend_rgba(style.node_fill, scol, 0.20f32)
+
+        // Period box
+        scene_rect_fill(mut sc, p.x, period_y, p.col_w, period_h, 6.0f32, .Rounded, pfill, 2u8)
+        scene_box_outline(mut sc, p.x, period_y, p.col_w, period_h, 6.0f32, scol, 1.5f32, 2u8)
+        scene_label(mut sc, p.label, p.x, period_y, p.col_w, period_h, mermaid.FontSpec { size_pt: style.font_pt, weight: 700u16 }, .Center, style.text)
+
+        // Upper stem from period box to top of milestone dot
+        scene_line(mut sc, cx, period_y + period_h, cx, spine_y - dot_r, scol, 1.6f32, 0.0f32, 1u8)
+
+        // Milestone dot on spine (solid fill with crisp inner core — no strokes crossing it)
+        scene_rect_fill(mut sc, cx - dot_r, spine_y - dot_r, dot_r * 2.0f32, dot_r * 2.0f32, dot_r, .Circle, scol, 2u8)
+        scene_rect_fill(mut sc, cx - 2.6f32, spine_y - 2.6f32, 5.2f32, 5.2f32, 2.6f32, .Circle, style.surface, 2u8)
+
+        // Stacked event cards with short stem connectors strictly in the gaps between cards
+        for ei in 0u64..p.events.len() {
+            let cy = events_top + ei.to_f32() * (card_h + card_gap)
+            let conn_y0 = if ei == 0u64 { spine_y + dot_r } else { cy - card_gap }
+            scene_line(mut sc, cx, conn_y0, cx, cy, scol, 1.6f32, 0.0f32, 1u8)
+            scene_rect_fill(mut sc, p.x, cy, p.col_w, card_h, 5.0f32, .Rounded, style.node_fill, 2u8)
+            scene_box_outline(mut sc, p.x, cy, p.col_w, card_h, 5.0f32, scol, 1.2f32, 2u8)
+            scene_label(mut sc, p.events[ei], p.x + 8.0f32, cy, p.col_w - 16.0f32, card_h, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 400u16 }, .Center, style.text)
+        }
+    }
+
+    sc
+}
+
+priv fn measure_timeline_period(mut p: TimelinePeriod, x: f32, title_pt: f32, ev_pt: f32) -> u64 {
+    let w = std.f32.max(128.0f32, est_text_w(p.label, title_pt) + 24.0f32)
+    for ei in 0u64..p.events.len() {
+        w = std.f32.max(w, est_text_w(p.events[ei], ev_pt) + 22.0f32)
+    }
+    p.col_w = std.f32.min(w, 240.0f32)
+    p.x = x
+    p.events.len()
+}

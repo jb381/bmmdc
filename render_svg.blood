@@ -8,8 +8,10 @@ pub struct RenderParams {
     pub bg_transparent: bool = false
     pub width: Option<u32> = .None
     pub height: Option<u32> = .None
+    pub max_size: Option<u32> = .None
     pub scale: f32 = 1.0f32
-    pub pdf_fit: bool = false
+    pub pdf_fit: bool = true
+    pub pdf_paper: PdfPaperFormat = .Fit
     pub css: Option<str> = .None
     pub svg_id: Option<str> = .None
     pub bare: bool = false
@@ -26,6 +28,7 @@ pub fn compute_output_dims(
     scene_h: f32,
     req_w: Option<u32>,
     req_h: Option<u32>,
+    max_size: Option<u32>,
     scale: f32,
 ) -> (f32, f32) {
     let sw = clamp_dim(scene_w)
@@ -43,7 +46,16 @@ pub fn compute_output_dims(
             let wf = hf * (sw / sh)
             (clamp_dim(wf), clamp_dim(hf))
         },
-        (.None, .None) => (clamp_dim(sw * s), clamp_dim(sh * s)),
+        (.None, .None) => {
+            if max_size is .Some(ms) {
+                let target = ms.to_f32() * s
+                let max_side = std.f32.max(sw, sh)
+                let factor = target / max_side
+                (clamp_dim(sw * factor), clamp_dim(sh * factor))
+            } else {
+                (clamp_dim(sw * s), clamp_dim(sh * s))
+            }
+        },
     }
 }
 
@@ -86,7 +98,7 @@ priv fn push_xml_attr(mut out: std.bytes.Bytes, s: str) {
 pub fn render_scene_svg(scene: mermaid.Scene, params: RenderParams) -> str {
     let vw = clamp_dim(scene.width)
     let vh = clamp_dim(scene.height)
-    let (out_w, out_h) = compute_output_dims(vw, vh, params.width, params.height, params.scale)
+    let (out_w, out_h) = compute_output_dims(vw, vh, params.width, params.height, params.max_size, params.scale)
     let inner = strip_svg_outer(mermaid.to_svg_bare(scene, params.style))
 
     let out = std.bytes.Bytes.with_capacity(inner.len() + 512u64)
@@ -95,6 +107,9 @@ pub fn render_scene_svg(scene: mermaid.Scene, params: RenderParams) -> str {
         out.push_str(" id=\"")
         push_xml_attr(mut out, id_val)
         out.push_byte('"')
+    }
+    if params.max_size is .Some(ms) {
+        out.push_str(" style=\"max-width: ${ms}px;\"")
     }
     out.push_str(" width=\"")
     push_f32_trim(mut out, out_w)

@@ -124,11 +124,14 @@ def main() -> int:
                 assert r.stat().st_size > 200, f"mmdc output {r.name} unexpectedly tiny"
             print(f"\nUpstream parity: mmdc 12.2.0 cleanly rendered all {len(rendered)}/20 unique corpus diagrams.")
 
-        # 3. Verify extended pure-Blood diagram families (classDiagram, erDiagram, gantt)
+        # 3. Verify extended pure-Blood diagram families (class, ER, gantt, gitGraph, mindmap, timeline)
         extended = [
             ("class.mmd", ["Renderer", "SvgBackend", "PngBackend", "Scene"]),
             ("er.mmd", ["CUSTOMER", "ORDER", "LINE_ITEM", "PRODUCT"]),
             ("gantt.mmd", ["Core Engine", "Diagram Expansion", "v0.2.0 Tag"]),
+            ("gitgraph.mmd", ["main", "feat/diagrams", "v0.3.0"]),
+            ("mindmap.mmd", ["bmmdc", "Backends", "Diagrams", "Zero Chrome"]),
+            ("timeline.mmd", ["Evolution of bmmdc", "v0.1.0", "v0.3.0"]),
         ]
         for fname, tokens in extended:
             src = ROOT / "fixtures" / fname
@@ -144,7 +147,7 @@ def main() -> int:
             pdf_len = check_pdf(pdf_p)
             print(f"  OK ext/{fname:<24s} SVG={sw:6.1f}x{sh:<6.1f}  PNG2x={pw:4d}x{ph:<4d}  PDF={pdf_len:6d} B")
 
-    print("\nPASS: 20/20 unique corpus + 3 extended diagram families (class, ER, gantt) verified across SVG, PNG (2x), PDF, and labels.")
+    print("\nPASS: 20/20 unique corpus + 6 extended diagram families (10 total) verified across SVG, PNG (2x), PDF, and labels.")
     return 0
 
 

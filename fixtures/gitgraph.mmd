@@ -1,0 +1,15 @@
+gitGraph
+    commit id: "init"
+    commit id: "svg-core" tag: "v0.1.0"
+    branch feat/diagrams
+    checkout feat/diagrams
+    commit id: "class-er"
+    commit id: "gantt"
+    checkout main
+    branch feat/macos-ci
+    checkout feat/macos-ci
+    commit id: "arm64-ci"
+    checkout main
+    merge feat/diagrams id: "m-diag"
+    merge feat/macos-ci id: "m-mac" tag: "v0.2.0"
+    commit id: "v0.3-parity" tag: "v0.3.0" type: HIGHLIGHT

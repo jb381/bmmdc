@@ -1,7 +1,7 @@
-/// Drop-in `mmdc` CLI argument parser and help text.
+/// Drop-in `mmdc 12.2.0` CLI argument parser and help text.
 namespace bmmdc
 
-pub const VERSION: str = "0.2.0"
+pub const VERSION: str = "0.3.0"
 
 @derive(Copy, Eq, Show)
 pub enum OutputFormat {
@@ -9,6 +9,56 @@ pub enum OutputFormat {
     Svg
     Png
     Pdf
+}
+
+@derive(Copy, Eq, Show)
+pub enum PdfPaperFormat {
+    Fit
+    Letter
+    Legal
+    Tabloid
+    Ledger
+    A0
+    A1
+    A2
+    A3
+    A4
+    A5
+    A6
+}
+
+pub fn parse_pdf_paper_format(s: str) -> Option<PdfPaperFormat> {
+    let lower = to_ascii_lower(s.trim())
+    if lower == "letter" { .Some(.Letter) }
+    else if lower == "legal" { .Some(.Legal) }
+    else if lower == "tabloid" { .Some(.Tabloid) }
+    else if lower == "ledger" { .Some(.Ledger) }
+    else if lower == "a0" { .Some(.A0) }
+    else if lower == "a1" { .Some(.A1) }
+    else if lower == "a2" { .Some(.A2) }
+    else if lower == "a3" { .Some(.A3) }
+    else if lower == "a4" { .Some(.A4) }
+    else if lower == "a5" { .Some(.A5) }
+    else if lower == "a6" { .Some(.A6) }
+    else { .None }
+}
+
+/// Returns `(width_pt, height_pt)` at 72 pt/in for fixed PDF paper formats, or `.None` for `.Fit`.
+pub fn pdf_paper_size_pt(fmt: PdfPaperFormat) -> Option<(f32, f32)> {
+    match fmt {
+        .Fit => .None,
+        .Letter => .Some((612.0f32, 792.0f32)),
+        .Legal => .Some((612.0f32, 1008.0f32)),
+        .Tabloid => .Some((792.0f32, 1224.0f32)),
+        .Ledger => .Some((1224.0f32, 792.0f32)),
+        .A0 => .Some((2383.94f32, 3370.39f32)),
+        .A1 => .Some((1683.78f32, 2383.94f32)),
+        .A2 => .Some((1190.55f32, 1683.78f32)),
+        .A3 => .Some((841.89f32, 1190.55f32)),
+        .A4 => .Some((595.28f32, 841.89f32)),
+        .A5 => .Some((419.53f32, 595.28f32)),
+        .A6 => .Some((297.64f32, 419.53f32)),
+    }
 }
 
 pub struct CliError {
@@ -22,13 +72,17 @@ pub struct Options {
     pub theme: Option<str> = .None
     pub width: Option<u32> = .None
     pub height: Option<u32> = .None
+    pub max_size: Option<u32> = .None
+    pub jobs: Option<u64> = .None
     pub background: Option<str> = .None
     pub scale: f32 = 1.0f32
-    pub pdf_fit: bool = false
+    pub pdf_fit: bool = true
+    pub pdf_paper: PdfPaperFormat = .Fit
     pub config_file: Option<str> = .None
     pub css_file: Option<str> = .None
     pub svg_id: Option<str> = .None
     pub artefacts: Option<str> = .None
+    pub no_font_embed: bool = false
     pub quiet: bool = false
     pub check_only: bool = false
     pub bare: bool = false
@@ -88,6 +142,17 @@ priv fn parse_pos_u32(val: str, flag: str) -> u32 fails { CliError } {
     n.to_u32()
 }
 
+priv fn parse_jobs(val: str) -> u64 fails { CliError } {
+    let n = try { std.num.parse_u64(val)? } catch {
+        std.Malformed { .. } => fail CliError { message: "invalid integer '$val' for --jobs" },
+        std.Overflow { .. } => fail CliError { message: "value '$val' out of range for --jobs" },
+    }
+    if n == 0u64 || n > 256u64 {
+        fail CliError { message: "--jobs must be between 1 and 256 (got $val)" }
+    }
+    n
+}
+
 priv fn parse_scale(val: str) -> f32 fails { CliError } {
     let f = try { std.num.parse_f64(val)? } catch {
         std.Malformed { .. } => fail CliError { message: "invalid scale '$val'" },
@@ -98,7 +163,7 @@ priv fn parse_scale(val: str) -> f32 fails { CliError } {
     f.to_f32()
 }
 
-/// Parses `mmdc`-compatible CLI flags from `args` (excluding `argv[0]`).
+/// Parses `mmdc 12.2.0`-compatible CLI flags from `args` (excluding `argv[0]`).
 pub fn parse_args(args: [str]) -> Options fails { CliError } {
     let opts = Options {}
     let i: u64 = 0u64
@@ -135,6 +200,14 @@ pub fn parse_args(args: [str]) -> Options fails { CliError } {
             let v = next_arg(args, i, arg)?
             opts.height = .Some(parse_pos_u32(v, arg)?)
             i += 2u64
+        } else if arg == "--size" {
+            let v = next_arg(args, i, arg)?
+            opts.max_size = .Some(parse_pos_u32(v, arg)?)
+            i += 2u64
+        } else if arg == "-j" || arg == "--jobs" {
+            let v = next_arg(args, i, arg)?
+            opts.jobs = .Some(parse_jobs(v)?)
+            i += 2u64
         } else if arg == "-b" || arg == "--backgroundColor" {
             opts.background = .Some(next_arg(args, i, arg)?)
             i += 2u64
@@ -144,6 +217,18 @@ pub fn parse_args(args: [str]) -> Options fails { CliError } {
             i += 2u64
         } else if arg == "-f" || arg == "--pdfFit" {
             opts.pdf_fit = true
+            opts.pdf_paper = .Fit
+            i += 1u64
+        } else if arg == "--pdf-paper-format" {
+            let v = next_arg(args, i, arg)?
+            let .Some(pf) = parse_pdf_paper_format(v) else {
+                fail CliError { message: "unsupported PDF paper format '$v' (expected: Letter, Legal, Tabloid, Ledger, A0..A6)" }
+            }
+            opts.pdf_paper = pf
+            opts.pdf_fit = false
+            i += 2u64
+        } else if arg == "--no-font-embed" {
+            opts.no_font_embed = true
             i += 1u64
         } else if arg == "-c" || arg == "--configFile" {
             opts.config_file = .Some(next_arg(args, i, arg)?)
@@ -187,27 +272,32 @@ pub fn parse_args(args: [str]) -> Options fails { CliError } {
 }
 
 pub fn help_text() -> str {
-    let out = std.bytes.Bytes.with_capacity(1536u64)
-    out.push_str("bmmdc ${VERSION} — Drop-in Mermaid CLI written in pure Blood (zero Chromium, zero FFI)\n\n")
+    let out = std.bytes.Bytes.with_capacity(2048u64)
+    out.push_str("bmmdc ${VERSION} — Browser-free Mermaid CLI written in pure Blood (zero Chromium, zero FFI)\n\n")
     out.push_str("Usage: bmmdc [options]\n\n")
     out.push_str("Options:\n")
-    out.push_str("  -i, --input <input>             Input mermaid (.mmd), markdown (.md), directory, or '-' for stdin\n")
-    out.push_str("  -o, --output <output>           Output file (.svg, .png, .pdf, .md), directory, or '-' for stdout\n")
-    out.push_str("  -e, --outputFormat <format>     Output format: svg, png, pdf (auto-detected from -o)\n")
-    out.push_str("  -t, --theme <theme>             Theme: default, dark, forest, neutral, base, blood (default: default)\n")
-    out.push_str("  -w, --width <width>             Output width in pixels\n")
-    out.push_str("  -H, --height <height>           Output height in pixels\n")
-    out.push_str("  -b, --backgroundColor <color>   Background color: transparent, white, #hex, rgb(...)\n")
-    out.push_str("  -s, --scale <factor>            Scale factor (default: 1)\n")
-    out.push_str("  -f, --pdfFit                    Scale PDF page to fit diagram dimensions\n")
-    out.push_str("  -c, --configFile <file>         JSON configuration file for Mermaid\n")
-    out.push_str("  -C, --cssFile <file>            CSS file to inject into SVG output\n")
-    out.push_str("  -I, --svgId <id>                ID attribute for the root <svg> element\n")
-    out.push_str("  -a, --artefacts <path>          Output directory for diagrams extracted from Markdown\n")
-    out.push_str("  -q, --quiet                     Suppress status output\n")
-    out.push_str("  --check                         Validate Mermaid diagrams without writing output files\n")
-    out.push_str("  --bare                          Emit bare <svg> without background rect\n")
-    out.push_str("  -V, --version                   Output the version number\n")
-    out.push_str("  -h, --help                      Display this help message\n")
+    out.push_str("  -i, --input <input>               Input mermaid (.mmd), markdown (.md), directory, or '-' for stdin\n")
+    out.push_str("  -o, --output <output>             Output file (.svg, .png, .pdf, .md), directory, or '-' for stdout\n")
+    out.push_str("  -e, --outputFormat <format>       Output format: svg, png, pdf (auto-detected from -o)\n")
+    out.push_str("  -t, --theme <theme>               Theme: default, dark, forest, neutral, base, neo, neo-dark,\n")
+    out.push_str("                                    redux, redux-dark, redux-color, redux-dark-color, null, blood\n")
+    out.push_str("  -w, --width <width>               Output width in pixels\n")
+    out.push_str("  -H, --height <height>             Output height in pixels\n")
+    out.push_str("  --size <size>                     Max output side in pixels (PNG/PDF) or max-width (SVG)\n")
+    out.push_str("  -j, --jobs <jobs>                 Max parallel worker count for Markdown/directory batches\n")
+    out.push_str("  -b, --backgroundColor <color>     Background color: transparent, white, #hex, rgb(...)\n")
+    out.push_str("  -s, --scale <factor>              Scale factor (default: 1)\n")
+    out.push_str("  -f, --pdfFit                      Fit PDF page size to diagram bounds (default)\n")
+    out.push_str("  --pdf-paper-format <format>       Fixed PDF paper size: Letter, Legal, Tabloid, Ledger, A0..A6\n")
+    out.push_str("  --no-font-embed                   Omit embedded font definitions (always native in bmmdc)\n")
+    out.push_str("  -c, --configFile <file>           JSON configuration file for Mermaid\n")
+    out.push_str("  -C, --cssFile <file>              CSS file to inject into SVG output\n")
+    out.push_str("  -I, --svgId <id>                  ID attribute for the root <svg> element\n")
+    out.push_str("  -a, --artefacts <path>            Output directory for diagrams extracted from Markdown\n")
+    out.push_str("  -q, --quiet                       Suppress status output\n")
+    out.push_str("  --check                           Validate Mermaid diagrams without writing output files\n")
+    out.push_str("  --bare                            Emit bare <svg> without background rect\n")
+    out.push_str("  -V, --version                     Output the version number\n")
+    out.push_str("  -h, --help                        Display this help message\n")
     std.bytes.Bytes.into_str_lossy(move out)
 }

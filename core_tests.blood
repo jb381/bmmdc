@@ -1,17 +1,20 @@
 /// Unit and end-to-end tests for `bmmdc`.
 namespace bmmdc
 
-test "cli argument parsing covers all mmdc flags" {
+test "cli argument parsing covers all mmdc 12.2.0 flags" {
     let args = [
         "-i", "diagram.mmd",
         "-o", "out.png",
         "-e", "png",
-        "-t", "blood",
+        "-t", "neo-dark",
         "-w", "1200",
         "-H", "800",
+        "--size", "1024",
+        "-j", "4",
         "-b", "transparent",
         "-s", "2",
-        "-f",
+        "--pdf-paper-format", "A4",
+        "--no-font-embed",
         "-I", "my-svg",
         "-a", "assets",
         "-q",
@@ -21,12 +24,16 @@ test "cli argument parsing covers all mmdc flags" {
     assert opts.input == .Some("diagram.mmd")
     assert opts.output == .Some("out.png")
     assert opts.output_format == .Png
-    assert opts.theme == .Some("blood")
+    assert opts.theme == .Some("neo-dark")
     assert opts.width == .Some(1200u32)
     assert opts.height == .Some(800u32)
+    assert opts.max_size == .Some(1024u32)
+    assert opts.jobs == .Some(4u64)
     assert opts.background == .Some("transparent")
     assert opts.scale == 2.0f32
-    assert opts.pdf_fit
+    assert opts.pdf_paper == .A4
+    assert !opts.pdf_fit
+    assert opts.no_font_embed
     assert opts.svg_id == .Some("my-svg")
     assert opts.artefacts == .Some("assets")
     assert opts.quiet
@@ -73,7 +80,7 @@ test "config JSON and CLI precedence" {
     assert res2.bg_transparent
 }
 
-test "renders all 7 diagram families to SVG, PNG, and PDF" {
+test "renders all 10 diagram families to SVG, PNG, and PDF" {
     let built = build_style(.Some("blood"), .None, .None, .None)?
     let params = RenderParams {
         style: built.style,
@@ -91,6 +98,9 @@ test "renders all 7 diagram families to SVG, PNG, and PDF" {
         "classDiagram\n  class Animal {\n    +str name\n    +speak()\n  }\n  Animal <|-- Dog : inherits",
         "erDiagram\n  USER {\n    uuid id PK\n    string email\n  }\n  USER ||--o{ ORDER : places",
         "gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Build\n  Parse :done, p1, 2026-12-01, 2d\n  Ship :milestone, after p1, 0d",
+        "gitGraph\n  commit id: \"init\"\n  branch dev\n  commit id: \"feat\"\n  checkout main\n  merge dev tag: \"v1.0\"",
+        "mindmap\n  root((Blood))\n    Fast\n    Safe",
+        "timeline\n  title Roadmap\n  2026 : v0.1 : v0.3",
     ]
 
     for i in 0u64..diagrams.len() {
@@ -149,18 +159,43 @@ test "transparent PNG preserves zero alpha pixels" {
     }
 }
 
-test "markdown extraction and rewriting preserves non-mermaid fences" {
-    let md = "# Title\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```sh\necho hi\n```\n\n~~~mermaid\npie\n  \"X\" : 10\n~~~\n"
+test "markdown extraction supports backtick, tilde, and :::mermaid directive fences" {
+    let md = "# Title\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```sh\necho hi\n```\n\n~~~mermaid\npie\n  \"X\" : 10\n~~~\n\n:::mermaid\ntimeline\n  2026 : launch\n:::\n"
     let ext = extract_markdown_mermaid(md)
-    assert ext.blocks.len() == 2u64
+    assert ext.blocks.len() == 3u64
     assert ext.blocks[0u64].index == 1u64
     assert ext.blocks[1u64].index == 2u64
-    let refs = ["./doc-1.svg", "./doc-2.svg"]
+    assert ext.blocks[2u64].index == 3u64
+    let refs = ["./doc-1.svg", "./doc-2.svg", "./doc-3.svg"]
     let rewritten = rewrite_markdown_with_images(ext, refs)
     assert rewritten.contains("![diagram](./doc-1.svg)")
     assert rewritten.contains("![diagram](./doc-2.svg)")
+    assert rewritten.contains("![diagram](./doc-3.svg)")
     assert rewritten.contains("```sh\necho hi\n```")
     assert !rewritten.contains("```mermaid")
+    assert !rewritten.contains(":::mermaid")
+}
+
+test "dashed strokes expand in PNG raster SVG and Latin-1 encodes cleanly in PDF" {
+    let built = build_style(.Some("neo-dark"), .None, .None, .None)?
+    let params = RenderParams {
+        style: built.style,
+        bg_rgba: built.bg_rgba,
+        bg_transparent: built.bg_transparent,
+        pdf_paper: .A4,
+        pdf_fit: false,
+    }
+    let diag = mermaid.parse("sequenceDiagram\n  A->>B: Café Grüße 2×\n  B-->>A: Zurück")?
+    let scene = mermaid.layout(diag, params.style)?
+    let raster_svg = build_raster_svg(scene, params)
+    // Dashed return arrow must be expanded into multi-segment M..L..M..L path (no stroke-dasharray left)
+    assert !raster_svg.contains("stroke-dasharray=")
+    let pdf_bytes = render_scene_pdf(scene, params)
+    let pdf_txt = std.bytes.Bytes.into_str_lossy(std.bytes.Bytes.from_vec(move pdf_bytes))
+    // Fixed A4 MediaBox (595.28 x 841.89) and WinAnsi octal escape for ü (0xFC = \374) & ß (0xDF = \337)
+    assert pdf_txt.contains("/MediaBox [0 0 595.28 841.89]")
+    assert pdf_txt.contains("\\374")
+    assert pdf_txt.contains("\\337")
 }
 
 test "end-to-end CLI on virtual MemFs: single file, stdin, markdown, batch directory, and --check" {

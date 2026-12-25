@@ -66,15 +66,42 @@ priv fn pdf_rounded_rect_path(
     pdf_f(mut out, x0 + r); out.push_byte(' '); pdf_f(mut out, y0); out.push_str(" c h\n")
 }
 
+priv fn push_pdf_octal(mut out: std.bytes.Bytes, b: u8) {
+    out.push_byte('\\')
+    out.push_byte((48u8 + ((b >> 6u8) & 7u8)))
+    out.push_byte((48u8 + ((b >> 3u8) & 7u8)))
+    out.push_byte((48u8 + (b & 7u8)))
+}
+
+priv fn unicode_to_winansi(cp: u32) -> Option<u8> {
+    if cp >= 0x00A0u32 && cp <= 0x00FFu32 { .Some(cp.to_u8()) }
+    else if cp == 0x20ACu32 { .Some(0x80u8) } // €
+    else if cp == 0x2026u32 { .Some(0x85u8) } // …
+    else if cp == 0x2018u32 { .Some(0x91u8) } // ‘
+    else if cp == 0x2019u32 { .Some(0x92u8) } // ’
+    else if cp == 0x201Cu32 { .Some(0x93u8) } // “
+    else if cp == 0x201Du32 { .Some(0x94u8) } // ”
+    else if cp == 0x2022u32 { .Some(0x95u8) } // •
+    else if cp == 0x2013u32 { .Some(0x96u8) } // –
+    else if cp == 0x2014u32 { .Some(0x97u8) } // —
+    else if cp == 0x2122u32 { .Some(0x99u8) } // ™
+    else { .None }
+}
+
 priv fn pdf_escape_string(mut out: std.bytes.Bytes, s: str) {
     out.push_byte('(')
-    for i in 0u64..s.len() {
-        let b = s.byte(i)
-        if b == '(' || b == ')' || b == '\\' {
+    for cp in s.chars() {
+        if cp == '(' || cp == ')' || cp == '\\' {
             out.push_byte('\\')
-            out.push_byte(b)
-        } else if b >= 32u8 && b <= 126u8 {
-            out.push_byte(b)
+            out.push_byte(cp.to_u8())
+        } else if cp >= 32u32 && cp <= 126u32 {
+            out.push_byte(cp.to_u8())
+        } else if unicode_to_winansi(cp) is .Some(wb) {
+            push_pdf_octal(mut out, wb)
+        } else if cp == 0x2192u32 {
+            out.push_str("->")
+        } else if cp == 0x2190u32 {
+            out.push_str("<-")
         } else {
             out.push_byte(' ')
         }
@@ -106,10 +133,27 @@ priv fn pdf_draw_arc(mut out: std.bytes.Bytes, st: mermaid.Stroke, page_h: f32) 
 pub fn render_scene_pdf(scene: mermaid.Scene, params: RenderParams) -> Vec<u8> {
     let vw = clamp_dim(scene.width)
     let vh = clamp_dim(scene.height)
-    let margin: f32 = if params.pdf_fit { 0.0f32 } else { 24.0f32 }
-    let scale = if std.f32.is_finite(params.scale) && params.scale > 0.0f32 { params.scale } else { 1.0f32 }
-    let page_w = vw * scale + margin * 2.0f32
-    let page_h = vh * scale + margin * 2.0f32
+    let base_scale = if std.f32.is_finite(params.scale) && params.scale > 0.0f32 { params.scale } else { 1.0f32 }
+    let (target_w, target_h) = compute_output_dims(vw, vh, params.width, params.height, params.max_size, base_scale)
+    let fit_scale = target_w / vw
+
+    let (page_w, page_h, draw_scale, off_x, off_y) = match pdf_paper_size_pt(params.pdf_paper) {
+        .Some((pw, ph)) => {
+            let pad: f32 = 36.0f32
+            let avail_w = std.f32.max(10.0f32, pw - pad * 2.0f32)
+            let avail_h = std.f32.max(10.0f32, ph - pad * 2.0f32)
+            let s = std.f32.min(avail_w / vw, avail_h / vh)
+            let ox = (pw - vw * s) * 0.5f32
+            let oy = (ph - vh * s) * 0.5f32
+            (pw, ph, s, ox, oy)
+        },
+        .None => {
+            let margin: f32 = if params.pdf_fit { 0.0f32 } else { 24.0f32 }
+            let pw = target_w + margin * 2.0f32
+            let ph = target_h + margin * 2.0f32
+            (pw, ph, fit_scale, margin, margin)
+        },
+    }
 
     let stream = std.bytes.Bytes.with_capacity(8192u64)
 
@@ -121,12 +165,12 @@ pub fn render_scene_pdf(scene: mermaid.Scene, params: RenderParams) -> Vec<u8> {
         pdf_f(mut stream, page_h); stream.push_str(" re f\n")
     }
 
-    // Apply uniform scale + margin transform
+    // Apply uniform scale + centering offset transform
     stream.push_str("q\n")
-    pdf_f(mut stream, scale); stream.push_str(" 0 0 ")
-    pdf_f(mut stream, scale); stream.push_byte(' ')
-    pdf_f(mut stream, margin); stream.push_byte(' ')
-    pdf_f(mut stream, margin); stream.push_str(" cm\n")
+    pdf_f(mut stream, draw_scale); stream.push_str(" 0 0 ")
+    pdf_f(mut stream, draw_scale); stream.push_byte(' ')
+    pdf_f(mut stream, off_x); stream.push_byte(' ')
+    pdf_f(mut stream, off_y); stream.push_str(" cm\n")
 
     // 1. Fills in layer order 0..4
     for layer_idx in 0u64..4u64 {

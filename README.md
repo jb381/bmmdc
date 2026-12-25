@@ -4,22 +4,22 @@
 [![Release](https://img.shields.io/github/v/release/jb381/bmmdc)](https://github.com/jb381/bmmdc/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e11d48.svg)](LICENSE)
 
-**A browser-free Mermaid CLI for flowcharts, sequence, state, class, ER, Gantt, and pie diagrams — written in pure [Blood](https://github.com/anomalyco/blood).**
+**A browser-free Mermaid CLI for 10 diagram families — written in pure [Blood](https://github.com/anomalyco/blood).**
 
-`bmmdc` compiles to a single **~2.3 MiB native binary** with **no Chromium, no Puppeteer, no Node.js, zero FFI, and zero `unsafe` code** — replacing a **735.4 MiB** browser-based render stack with sub-2ms native SVG/PDF generation and analytic anti-aliased SIMD PNG rasterization.
+`bmmdc` compiles to a single **~2.4 MiB native binary** with **no Chromium, no Puppeteer, no Node.js, zero FFI, and zero `unsafe` code** — replacing a **735.4 MiB** browser-based render stack with sub-2ms native SVG/PDF generation and analytic anti-aliased SIMD PNG rasterization.
 
 > [!NOTE]
-> `bmmdc` is built on pre-alpha Blood (`v0.0.23`) using Blood's first-party `mermaid`, `svg`, `image`, `color`, and `xml` packages plus pure-Blood `classDiagram`, `erDiagram`, and `gantt` engines.
+> `bmmdc` is built on pre-alpha Blood (`v0.0.23`) using Blood's first-party `mermaid`, `svg`, `image`, `color`, and `xml` packages plus pure-Blood `classDiagram`, `erDiagram`, `gantt`, `gitGraph`, `mindmap`, and `timeline` engines.
 
 ## Compatibility & Known Limitations
 
-| Area | Status in `bmmdc 0.2.0` |
+| Area | Status in `bmmdc 0.3.0` |
 | --- | --- |
-| **Supported diagrams (7)** | `flowchart` / `graph`, `sequenceDiagram`, `stateDiagram` / `stateDiagram-v2`, `pie` / `pie showData`, `classDiagram` / `classDiagram-v2`, `erDiagram`, `gantt` |
-| **Not yet supported** | `mindmap`, `timeline`, `gitGraph`, `sankey`, `quadrantChart` |
-| **Output formats** | Native **SVG 1.1** (full UTF-8 `<text>` + dashed strokes), **PNG** (pure-Blood SIMD rasterizer), **PDF 1.7** (native vector paths + Type1 text) |
-| **Known raster/PDF caveats** | SVG preserves full Unicode and dashed strokes; PNG and PDF labels currently render ASCII (`32..126`), and `pkg/svg` rasterizes dashed sequence return arrows (`-->>`) as solid lines in PNG |
-| **CLI flags** | Supports core `mmdc` flags (`-i`, `-o`, `-e`, `-t`, `-w`, `-H`, `-b`, `-s`, `-f`, `-c`, `-C`, `-I`, `-a`, `-q`, `-p` no-op) plus `--check`, `--bare`, and parallel directory mode; does not yet implement `--size`, `--jobs`, or `--no-font-embed` |
+| **Supported diagrams (10)** | `flowchart` / `graph`, `sequenceDiagram`, `stateDiagram` / `stateDiagram-v2`, `pie` / `pie showData`, `classDiagram` / `classDiagram-v2`, `erDiagram`, `gantt`, `gitGraph`, `mindmap`, `timeline` |
+| **Not yet supported** | `sankey`, `quadrantChart`, `xychart`, `c4`, `architecture-beta` |
+| **Output formats** | Native **SVG 1.1** (full UTF-8 `<text>` + dashed strokes), **PNG** (pure-Blood SIMD rasterizer with real dashed stroke expansion + Latin-1 vector stroke font), **PDF 1.7** (native vector paths + WinAnsi Latin-1 Type1 text + standard paper sizes) |
+| **Known raster/PDF caveats** | SVG preserves full Unicode (including CJK & emoji); PNG and PDF render ASCII + Latin-1 accented letters (`é`, `ü`, `ß`, `ñ`, `ç`, …) and common symbols (`×`, `÷`, `±`, `→`, `…`, `—`, `€`), while CJK/emoji labels remain SVG-only |
+| **CLI flags (`mmdc 12.2.0` parity)** | Full `mmdc` flag set: `-i`, `-o`, `-e`, `-t` (13 themes including `neo`, `neo-dark`, `redux*`, `blood`, `null`), `-w`, `-H`, `--size`, `-b`, `-s`, `-f` / `--pdfFit`, `--pdf-paper-format` (`Letter`, `Legal`, `Tabloid`, `Ledger`, `A0`–`A6`), `-j` / `--jobs`, `--no-font-embed`, `-c`, `-C`, `-I`, `-a`, `-q`, `-p` (no-op), plus `--check`, `--bare`, `:::mermaid` fences, and parallel directory mode |
 
 ## Why?
 
@@ -56,25 +56,25 @@ All 20 unique corpus diagrams (`fixtures/corpus/01..20.mmd`: 8 flowcharts, 5 seq
 
 ## Features
 
-- **Drop-in `mmdc` CLI compatibility**:
+- **Full `mmdc 12.2.0` CLI parity**:
   - `-i, --input` (`.mmd`, `.mermaid`, `.md`/`.markdown`, directory, or `-` for stdin)
   - `-o, --output` (`.svg`, `.png`, `.pdf`, `.md`, directory, or `-` for stdout)
   - `-e, --outputFormat` (`svg`, `png`, `pdf`)
-  - `-t, --theme` (`default`, `dark`, `forest`, `neutral`, `base`, plus `blood`)
-  - `-w, --width`, `-H, --height`, `-s, --scale`, `-b, --backgroundColor` (`transparent`, hex, `rgb(...)`, `rgba(...)`, named CSS colors)
-  - `-f, --pdfFit`, `-c, --configFile` (JSON config + `themeVariables`), `-C, --cssFile`, `-I, --svgId`, `-a, --artefacts`, `-q, --quiet`
-  - Accepts `-p, --puppeteerConfigFile` as a no-op so existing CI invocations work unchanged
+  - `-t, --theme` (all 13 themes: `default`, `dark`, `forest`, `neutral`, `base`, `neo`, `neo-dark`, `redux`, `redux-dark`, `redux-color`, `redux-dark-color`, `null`, plus `blood`)
+  - `-w, --width`, `-H, --height`, `--size` (max display width), `-s, --scale`, `-b, --backgroundColor` (`transparent`, hex, `rgb(...)`, `rgba(...)`, named CSS colors)
+  - `-f, --pdfFit` (default fit), `--pdf-paper-format` (`Letter`, `Legal`, `Tabloid`, `Ledger`, `A0`–`A6`), `-j, --jobs` (bounded parallel workers), `--no-font-embed`
+  - `-c, --configFile` (JSON config + `themeVariables`), `-C, --cssFile`, `-I, --svgId`, `-a, --artefacts`, `-q, --quiet`, `-p, --puppeteerConfigFile` (no-op for drop-in CI scripts)
 - **3 Pure-Blood Output Backends (zero FFI, zero `unsafe`)**:
   - **SVG 1.1**: Deterministic standalone or `--bare` SVG with real `<text>`, custom `<style>`, and `<svg id="...">`
-  - **PNG**: Analytic anti-aliased RGBA8 scanline rasterization via Blood's `pkg/svg` + built-in geometric sans-serif vector stroke font + pure-Blood PNG encoding via `pkg/image` (supports transparent backgrounds and arbitrary `-s` Retina scaling)
-  - **PDF 1.7**: Direct native vector PDF writer from `mermaid.Scene` with rounded rects, Bezier curves, dashed lines, and selectable Type1 text (`Helvetica` / `Helvetica-Bold` / `Courier` / `Helvetica-Oblique`)
+  - **PNG**: Analytic anti-aliased RGBA8 scanline rasterization via Blood's `pkg/svg` + explicit dashed-stroke segmentation + built-in geometric sans-serif stroke font with Latin-1 accents & symbols + pure-Blood PNG encoding via `pkg/image`
+  - **PDF 1.7**: Direct native vector PDF writer from `mermaid.Scene` with rounded rects, Bezier curves, dashed lines, fitted or standard paper MediaBoxes, and selectable WinAnsi Type1 text (`Helvetica` / `Helvetica-Bold` / `Courier` / `Helvetica-Oblique`)
 - **Markdown Extraction & Rewriting**:
-  - `bmmdc -i README.md -o README.out.md -e svg` extracts all ```` ```mermaid ```` / `~~~mermaid` fences, renders them in parallel across CPU cores via `std.tasks.par_map`, and rewrites fences into `![diagram](./...)` links while leaving other code blocks untouched
+  - `bmmdc -i README.md -o README.out.md -e svg` extracts ```` ```mermaid ````, `~~~mermaid`, and `:::mermaid` directive fences, renders them in parallel (respecting `-j/--jobs`), and rewrites fences into `![diagram](./...)` links while leaving other code blocks untouched
 - **Parallel Batch Directory Rendering & CI Validation**:
-  - `bmmdc -i docs/ -o out/ -e svg` recursively renders an entire directory tree in parallel
+  - `bmmdc -i docs/ -o out/ -e svg -j 4` recursively renders an entire directory tree in parallel
   - `bmmdc -i docs/ --check` validates syntax and layout across every diagram in milliseconds with structured `file:line:col` errors
 
-### Supported Diagrams
+### Supported Diagrams (10)
 
 - `flowchart` / `graph` (`TD`, `TB`, `BT`, `LR`, `RL`, subgraphs, all classic node shapes, edge labels, `classDef`)
 - `sequenceDiagram` (participants, actors, solid/dashed arrows, `alt`/`else`/`loop`/`opt` blocks, notes)
@@ -83,20 +83,27 @@ All 20 unique corpus diagrams (`fixtures/corpus/01..20.mmd`: 8 flowcharts, 5 seq
 - `classDiagram` / `classDiagram-v2` (classes, stereotypes, attribute/method compartments, generics `~T~`, inheritance/realization/composition/aggregation/association arrows & labels)
 - `erDiagram` (entity attribute tables with `PK`/`FK`/`UK` badges, identifying & non-identifying crow's-foot cardinality relationships)
 - `gantt` (titles, sections, ISO dates, `after <id>` dependencies, durations `d`/`w`/`h`, `done`/`active`/`crit` bars, and `milestone` diamonds)
+- `gitGraph` (branches, commits, tags, merges, cherry-picks, `NORMAL`/`REVERSE`/`HIGHLIGHT` commit styling)
+- `mindmap` (indentation hierarchy, root/branch/leaf shapes, balanced horizontal Bezier tree layout)
+- `timeline` (titles, color-coded sections, milestone spine, and stacked period event cards)
 
 ## Quick Start
 
-### Quick Install (Prebuilt Binaries: macOS Apple Silicon & Linux x86_64)
+### Quick Install (Prebuilt Binaries: macOS arm64, Linux x86_64 & Linux arm64)
 
 Download the latest release binary from [GitHub Releases](https://github.com/jb381/bmmdc/releases):
 
 ```sh
 # macOS (Apple Silicon / arm64)
-curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.2.0-macos-arm64.tar.gz | tar -xz
+curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.3.0-macos-arm64.tar.gz | tar -xz
 ./bmmdc --version
 
 # Linux (x86_64)
-curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.2.0-linux-x86_64.tar.gz | tar -xz
+curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.3.0-linux-x86_64.tar.gz | tar -xz
+./bmmdc --version
+
+# Linux (arm64)
+curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.3.0-linux-arm64.tar.gz | tar -xz
 ./bmmdc --version
 ```
 
@@ -162,31 +169,38 @@ Generated directly by `./bmmdc` with zero Chromium and zero external fonts:
 | :---: | :---: | :---: |
 | ![Class Diagram SVG](examples/class-blood.svg) | ![ER Diagram SVG](examples/er-dark.svg) | ![Gantt Chart SVG](examples/gantt-blood.svg) |
 
+| Git Graph (`gitgraph.mmd`, Blood SVG) | Mindmap (`mindmap.mmd`, Dark SVG) | Timeline (`timeline.mmd`, Blood SVG) |
+| :---: | :---: | :---: |
+| ![Git Graph SVG](examples/gitgraph-blood.svg) | ![Mindmap SVG](examples/mindmap-dark.svg) | ![Timeline SVG](examples/timeline-blood.svg) |
+
 ## Project Layout
 
 ```text
 .
-├── .github/workflows/ci.yml      # CI matrix: Linux x86_64 + macOS arm64 (check, lint, test, parity)
-├── .github/workflows/release.yml # Automated tag release builds for Linux x86_64 & macOS arm64
+├── .github/workflows/ci.yml      # CI matrix: Linux x86_64, Linux arm64 & macOS arm64
+├── .github/workflows/release.yml # Automated tag release builds for Linux x86_64/arm64 & macOS arm64
 ├── package.blood                 # Blood package manifest (mermaid, svg, image, color, xml)
 ├── package.lock                  # Verified dependency lockfile
 ├── main.blood                    # CLI entry point (Host + PoolTasks)
-├── cli.blood                     # mmdc-compatible flag parser & help text
-├── config.blood                  # Themes, CSS color parser, and Mermaid JSON config loader
+├── cli.blood                     # mmdc 12.2.0 flag parser, paper formats & help text
+├── config.blood                  # 13 themes, CSS color parser, and Mermaid JSON config loader
 ├── scene_draw.blood              # Shared vector mermaid.Scene drawing primitives & header sniffer
 ├── diagram_class.blood           # Pure-Blood UML classDiagram / classDiagram-v2 engine
 ├── diagram_er.blood              # Pure-Blood erDiagram (crow's-foot ER) engine
 ├── diagram_gantt.blood           # Pure-Blood gantt timeline & milestone chart engine
-├── render_svg.blood              # SVG 1.1 exporter with custom dims, CSS, ID, and background
-├── font.blood                    # Pure-Blood geometric sans-serif stroke font for PNG rasterization
-├── render_png.blood              # Analytic anti-aliased RGBA8 PNG renderer (pkg/svg + pkg/image)
-├── render_pdf.blood              # Native vector PDF 1.7 exporter directly from mermaid.Scene
-├── markdown.blood                # Fenced ```mermaid extractor & rewriter
-├── runner.blood                  # Single-file, stdin/stdout, Markdown, --check, and parallel batch engine
+├── diagram_gitgraph.blood        # Pure-Blood gitGraph branch/commit/merge engine
+├── diagram_mindmap.blood         # Pure-Blood mindmap indentation-tree engine
+├── diagram_timeline.blood        # Pure-Blood timeline milestone & event-card engine
+├── render_svg.blood              # SVG 1.1 exporter with custom dims, --size, CSS, ID, and background
+├── font.blood                    # Pure-Blood geometric sans-serif stroke font (ASCII + Latin-1)
+├── render_png.blood              # Analytic anti-aliased RGBA8 PNG renderer + dashed stroke expansion
+├── render_pdf.blood              # Native vector PDF 1.7 exporter (WinAnsi Latin-1 + paper formats)
+├── markdown.blood                # Fenced ```mermaid / ~~~mermaid / :::mermaid extractor & rewriter
+├── runner.blood                  # Single-file, stdin/stdout, Markdown, --check, and -j parallel batch engine
 ├── core_tests.blood              # Unit + virtual MemFs/Stdio.Capture end-to-end tests
-├── fixtures/                     # Sample Mermaid diagrams + 20-diagram unique corpus (`corpus/`)
+├── fixtures/                     # Sample Mermaid diagrams (10 families) + 20-diagram unique corpus
 ├── examples/                     # Pre-rendered SVG & 2× PNG outputs from bmmdc
-└── bench/                        # 20-diagram parity suite (`verify_parity.py`) & benchmarks (`run.py`)
+└── bench/                        # 20-diagram + 6-family parity suite (`verify_parity.py`) & benchmarks
 ```
 
 ## Reproducing Parity Checks & Benchmarks

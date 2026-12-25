@@ -33,6 +33,9 @@ priv fn parse_and_layout_scene(src: str, style: mermaid.Style) -> SceneOutcome {
                 .Class => render_class_scene(src, hdr_idx, style)?,
                 .Er => render_er_scene(src, hdr_idx, style)?,
                 .Gantt => render_gantt_scene(src, hdr_idx, style)?,
+                .GitGraph => render_gitgraph_scene(src, hdr_idx, style)?,
+                .Mindmap => render_mindmap_scene(src, hdr_idx, style)?,
+                .Timeline => render_timeline_scene(src, hdr_idx, style)?,
             }
             .Ok { scene: move sc }
         } catch {
@@ -235,8 +238,10 @@ pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.T
         bg_transparent: built.bg_transparent,
         width: opts.width,
         height: opts.height,
+        max_size: opts.max_size,
         scale: opts.scale,
         pdf_fit: opts.pdf_fit,
+        pdf_paper: opts.pdf_paper,
         css: css_text,
         svg_id: opts.svg_id.clone(),
         bare: opts.bare,
@@ -407,8 +412,11 @@ priv fn run_markdown(in_path: str, opts: Options, params: RenderParams) -> u8 ne
         sources.push(extract.blocks[i].source.clone())
     }
 
-    // Render all extracted diagrams in parallel across CPU cores!
-    let outcomes = std.tasks.par_map(sources.view_of(), { s: str => render_source(s, fmt, params) })
+    // Render all extracted diagrams in parallel (respecting optional --jobs cap)
+    let outcomes = match opts.jobs {
+        .Some(max_j) => std.tasks.for_n_bounded(sources.len(), max_j, { idx: u64 => render_source(sources[idx], fmt, params) }),
+        .None => std.tasks.par_map(sources.view_of(), { s: str => render_source(s, fmt, params) }),
+    }
 
     let image_refs: Vec<str> = Vec.with_capacity(outcomes.len())
     for i in 0u64..outcomes.len() {
@@ -536,12 +544,20 @@ priv fn run_directory(in_dir: str, opts: Options, params: RenderParams) -> u8 ne
         .None => in_dir.clone(),
     }
 
-    let results = std.tasks.par_map(jobs.view_of(), { job: BatchJob =>
-        BatchResult {
-            rel_path: job.rel_path.clone(),
-            outcome: render_source(job.src, fmt, params),
-        }
-    })
+    let results = match opts.jobs {
+        .Some(max_j) => std.tasks.for_n_bounded(jobs.len(), max_j, { idx: u64 =>
+            BatchResult {
+                rel_path: jobs[idx].rel_path.clone(),
+                outcome: render_source(jobs[idx].src, fmt, params),
+            }
+        }),
+        .None => std.tasks.par_map(jobs.view_of(), { job: BatchJob =>
+            BatchResult {
+                rel_path: job.rel_path.clone(),
+                outcome: render_source(job.src, fmt, params),
+            }
+        }),
+    }
 
     let ok_count: u64 = 0u64
     let err_count: u64 = 0u64
