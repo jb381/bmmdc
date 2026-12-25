@@ -367,18 +367,19 @@ priv fn run_markdown(in_path: str, opts: Options, params: RenderParams) -> u8 ne
         return 0u8
     }
 
-    let fmt = if opts.output_format != .Auto { opts.output_format } else { OutputFormat.Svg }
-    let ext = format_extension(fmt)
-    let out_md = match opts.output {
-        .Some(p) => p,
-        .None => default_output_for_input(in_path, fmt),
+    let out_target = match opts.output {
+        .Some(p) => p.clone(),
+        .None => default_output_for_input(in_path, resolve_format(opts.output_format, .None)),
     }
+    let out_is_image = detect_format_from_path(out_target) is .Some(_)
+    let fmt = resolve_format(opts.output_format, if out_is_image { .Some(out_target.clone()) } else { .None })
+    let ext = format_extension(fmt)
 
-    let out_md_dir = try { std.path.parent(out_md)? } catch { std.NotFound { .. } => "." }
-    let base_stem = strip_extension(path_basename(out_md))
+    let out_dir = try { std.path.parent(out_target)? } catch { std.NotFound { .. } => "." }
+    let base_stem = strip_extension(path_basename(out_target))
     let art_dir = match opts.artefacts {
-        .Some(d) => d,
-        .None => out_md_dir.clone(),
+        .Some(d) => d.clone(),
+        .None => out_dir.clone(),
     }
 
     let sources: Vec<str> = Vec.with_capacity(extract.blocks.len())
@@ -407,7 +408,11 @@ priv fn run_markdown(in_path: str, opts: Options, params: RenderParams) -> u8 ne
                 let rc = write_output_file(img_path, bytes, true)
                 if rc != 0u8 { return rc }
                 let rel_ref = match opts.artefacts {
-                    .Some(_) => "./${img_path}",
+                    .Some(_) => {
+                        let base_for_rel = if out_dir.is_empty() { "." } else { out_dir }
+                        let rel = std.path.relative(base_for_rel, img_path)
+                        if rel.starts_with(".") || rel.starts_with("/") { rel } else { "./${rel}" }
+                    },
                     .None => "./${file_name}",
                 }
                 image_refs.push(move rel_ref)
@@ -415,14 +420,21 @@ priv fn run_markdown(in_path: str, opts: Options, params: RenderParams) -> u8 ne
         }
     }
 
+    if out_is_image {
+        if !opts.quiet {
+            std.sys.Stdio.eprintln("Rendered ${image_refs.len()} diagrams ($ext) from $in_path")
+        }
+        return 0u8
+    }
+
     let rewritten = rewrite_markdown_with_images(extract, image_refs.view_of())
-    let rc = if out_md == "-" {
+    let rc = if out_target == "-" {
         write_stdout_bytes(std.bytes.of_str(rewritten).view_of())
     } else {
-        write_output_file(out_md, std.bytes.of_str(rewritten), true)
+        write_output_file(out_target, std.bytes.of_str(rewritten), true)
     }
     if rc == 0u8 && !opts.quiet {
-        std.sys.Stdio.eprintln("Rendered ${image_refs.len()} diagrams from $in_path -> $out_md")
+        std.sys.Stdio.eprintln("Rendered ${image_refs.len()} diagrams from $in_path -> $out_target")
     }
     rc
 }

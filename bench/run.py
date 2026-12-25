@@ -125,8 +125,9 @@ def run_shell_timed(script: str, runs: int, warmup: int = 0) -> dict:
 def find_chromium() -> tuple[str | None, Path | None]:
     env_bin = os.environ.get("PUPPETEER_EXECUTABLE_PATH")
     if env_bin and Path(env_bin).exists():
-        p = Path(env_bin)
-        return str(p), p.parent.parent
+        p = Path(env_bin).resolve()
+        cache_dir = p.parent.parent if ".cache" in p.parts else None
+        return str(p), cache_dir
     candidates = [
         Path.home() / ".cache" / "puppeteer",
         Path.home() / ".cache" / "ms-playwright",
@@ -225,8 +226,8 @@ def main() -> int:
             5,
         ),
         (
-            "Architecture -> PDF (--pdfFit)",
-            [str(BMMDC), "-i", str(FIXTURES / "architecture.mmd"), "-o", str(out_dir / "arch_b.pdf"), "-q"],
+            "Architecture -> PDF (fitted)",
+            [str(BMMDC), "-i", str(FIXTURES / "architecture.mmd"), "-o", str(out_dir / "arch_b.pdf"), "-f", "-q"],
             [str(MMDC), "-p", str(PUPPETEER_CFG), "-i", str(FIXTURES / "architecture.mmd"), "-o", str(out_dir / "arch_m.pdf"), "-q"],
             25,
             5,
@@ -258,8 +259,41 @@ def main() -> int:
             "speedup": speedup,
         })
 
-    # Batch 20 diagrams -> SVG (bmmdc native parallel dir mode vs mmdc loop)
-    print("Benchmarking: Batch 20 diagrams -> SVG...", flush=True)
+    # Single-process Markdown with 20 fenced diagrams (fair browser-reuse comparison!)
+    md20_path = out_dir / "docs20.md"
+    md20_parts = ["# 20-Diagram Stress Doc\n\n"]
+    for i in range(20):
+        src_txt = sources[i % len(sources)].read_text().strip()
+        md20_parts.append(f"## Diagram {i + 1}\n\n```mermaid\n{src_txt}\n```\n\n")
+    md20_path.write_text("".join(md20_parts))
+
+    print("Benchmarking: Single-process Markdown (20 diagrams -> SVG)...", flush=True)
+    b_md20 = run_timed(
+        [str(BMMDC), "-i", str(md20_path), "-o", str(out_dir / "docs20_b.md"), "-e", "svg", "-q"],
+        runs=15,
+        warmup=2,
+    )
+    m_md20 = None
+    sp_md20 = None
+    if has_mmdc:
+        try:
+            m_md20 = run_timed(
+                [str(MMDC), "-p", str(PUPPETEER_CFG), "-i", str(md20_path), "-o", str(out_dir / "docs20_m.md"), "-e", "svg", "-q"],
+                runs=3,
+                warmup=1,
+            )
+            sp_md20 = round(m_md20["median_ms"] / max(b_md20["median_ms"], 0.001), 1)
+        except Exception as exc:
+            print(f"  mmdc md20 failed: {exc}", file=sys.stderr)
+    benchmarks.append({
+        "name": "Markdown 20 diagrams -> SVG (1 proc)",
+        "bmmdc": b_md20,
+        "mmdc": m_md20,
+        "speedup": sp_md20,
+    })
+
+    # Batch 20 diagrams -> SVG (bmmdc native parallel dir mode vs 20 sequential mmdc invocations)
+    print("Benchmarking: Batch 20 diagrams -> SVG (vs 20 mmdc runs)...", flush=True)
     b_batch20 = run_timed(
         [str(BMMDC), "-i", str(batch_20_in), "-o", str(batch_20_bmmdc), "-e", "svg", "-q"],
         runs=15,
@@ -280,7 +314,7 @@ def main() -> int:
         except Exception as exc:
             print(f"  mmdc batch20 failed: {exc}", file=sys.stderr)
     benchmarks.append({
-        "name": "Batch 20 diagrams -> SVG",
+        "name": "Batch 20 diagrams (vs 20 mmdc runs)",
         "bmmdc": b_batch20,
         "mmdc": m_batch20,
         "speedup": sp_batch20,

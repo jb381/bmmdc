@@ -1,11 +1,21 @@
 # bmmdc
 
-**A drop-in `mermaid-cli` (`mmdc`) implementation written in pure [Blood](https://github.com/anomalyco/blood).**
+**A browser-free Mermaid CLI for flowcharts, sequence diagrams, state diagrams, and pie charts — written in pure [Blood](https://github.com/anomalyco/blood).**
 
-`bmmdc` compiles to a single **2.2 MB native binary** with **zero Chromium, zero Puppeteer, zero Node.js, zero FFI, and zero `unsafe` code** — replacing a **735 MB** browser-based render stack with sub-2ms native SVG/PDF generation and analytic anti-aliased SIMD PNG rasterization.
+`bmmdc` compiles to a single **2.2 MiB native binary** with **no Chromium, no Puppeteer, no Node.js, zero FFI, and zero `unsafe` code** — replacing a **735.4 MiB** browser-based render stack with sub-2ms native SVG/PDF generation and analytic anti-aliased SIMD PNG rasterization.
 
 > [!NOTE]
 > `bmmdc` is built on pre-alpha Blood (`v0.0.23`) using Blood's first-party `mermaid`, `svg`, `image`, `color`, and `xml` packages.
+
+## Compatibility & Known Limitations
+
+| Area | Status in `bmmdc 0.1.0` |
+| --- | --- |
+| **Supported diagrams** | `flowchart` / `graph`, `sequenceDiagram`, `stateDiagram` / `stateDiagram-v2`, `pie` / `pie showData` |
+| **Not yet supported** | `classDiagram` (coming in Blood `dev`), `erDiagram`, `gantt`, `mindmap`, `timeline` |
+| **Output formats** | Native **SVG 1.1** (full UTF-8 `<text>` + dashed strokes), **PNG** (pure-Blood SIMD rasterizer), **PDF 1.7** (native vector paths + Type1 text) |
+| **Known raster/PDF caveats** | SVG preserves full Unicode and dashed strokes; PNG and PDF labels currently render ASCII (`32..126`), and `pkg/svg` rasterizes dashed sequence return arrows (`-->>`) as solid lines in PNG |
+| **CLI flags** | Supports core `mmdc` flags (`-i`, `-o`, `-e`, `-t`, `-w`, `-H`, `-b`, `-s`, `-f`, `-c`, `-C`, `-I`, `-a`, `-q`, `-p` no-op) plus `--check`, `--bare`, and parallel directory mode; does not yet implement `--size`, `--jobs`, or `--no-font-embed` |
 
 ## Why?
 
@@ -23,19 +33,20 @@ Measured on Linux x86_64 (`bench/run.py`, median of 15–25 runs for `bmmdc`, 5 
 | --- | ---: | --- |
 | **`bmmdc`** | **2.2 MB** | Single native binary (`blood build --release --lto thin`) |
 | `mmdc 12.2.0` | 735.4 MB | `node_modules` (367.5 MB, 192 packages) + Chromium (367.9 MB) |
-| **Difference** | **337.6x smaller** | Zero runtime dependencies |
+| **Difference** | **337.6x smaller** | No Node.js or headless browser required (links only system `libc`) |
 
 ### Speed (median wall time)
 
 | Benchmark | `bmmdc` | `mmdc 12.2.0` | Speedup |
 | --- | ---: | ---: | ---: |
-| Single flowchart → SVG | **1.06 ms** | 1.44 s | **1,362.9x** |
-| Complex architecture → SVG (`-t dark`) | **1.19 ms** | 1.51 s | **1,268.1x** |
-| Sequence diagram → PNG (`-s 2`) | **21.9 ms** | 1.06 s | **48.4x** |
-| Architecture → PDF | **1.24 ms** | 2.51 s | **2,033.1x** |
-| Markdown docs (2 diagrams → SVG) | **1.65 ms** | 1.56 s | **947.8x** |
-| **Batch 20 diagrams → SVG** | **4.46 ms** | 26.16 s | **5,872.7x** |
-| Batch 50 diagrams → SVG (parallel) | **5.68 ms** | — | — |
+| Single flowchart → SVG | **1.06 ms** | 1.44 s | **1,362.9×** |
+| Complex architecture → SVG (`-t dark`) | **1.19 ms** | 1.51 s | **1,268.1×** |
+| Sequence diagram → PNG (`-s 2`) | **21.9 ms** | 1.06 s | **48.4×** |
+| Architecture → PDF (fitted) | **1.24 ms** | 2.51 s | **2,033.1×** |
+| Markdown docs (2 diagrams → SVG) | **1.65 ms** | 1.56 s | **947.8×** |
+| **Markdown 20 diagrams → SVG (1 process, browser reused)** | **3.32 ms** | 8.59 s | **2,588.6×** |
+| Batch 20 diagrams → SVG *(vs 20 separate sequential `mmdc` runs)* | **4.46 ms** | 26.16 s | **5,872.7×** |
+| Batch 50 diagrams → SVG (parallel directory mode) | **5.68 ms** | — | — |
 
 ## Features
 

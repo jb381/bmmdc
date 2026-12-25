@@ -70,6 +70,18 @@ pub fn strip_svg_outer(bare_svg: str) -> str {
     if end <= start { "" } else { bare_svg[start..end].clone() }
 }
 
+priv fn push_xml_attr(mut out: std.bytes.Bytes, s: str) {
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b == '&' { out.push_str("&amp;") }
+        else if b == '<' { out.push_str("&lt;") }
+        else if b == '>' { out.push_str("&gt;") }
+        else if b == '"' { out.push_str("&quot;") }
+        else if b == '\'' { out.push_str("&apos;") }
+        else { out.push_byte(b) }
+    }
+}
+
 /// Renders a laid-out `mermaid.Scene` to standalone (or bare) SVG 1.1 with all `mmdc` options.
 pub fn render_scene_svg(scene: mermaid.Scene, params: RenderParams) -> str {
     let vw = clamp_dim(scene.width)
@@ -81,7 +93,7 @@ pub fn render_scene_svg(scene: mermaid.Scene, params: RenderParams) -> str {
     out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\"")
     if params.svg_id is .Some(id_val) {
         out.push_str(" id=\"")
-        xml.escape_text(mut out, id_val)
+        push_xml_attr(mut out, id_val)
         out.push_byte('"')
     }
     out.push_str(" width=\"")

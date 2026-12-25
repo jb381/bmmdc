@@ -210,5 +210,19 @@ test "end-to-end CLI on virtual MemFs: single file, stdin, markdown, batch direc
         std.sys.write_text("bad.mmd", "notARealDiagram\n  foo --> bar")?
         let rc_bad = run_cli(["-i", "bad.mmd", "--check", "-q"])
         assert rc_bad == 1u8
+
+        // Regression: svgId escapes quotes properly
+        let rc_id = run_cli(["-i", "in.mmd", "-o", "quoted.svg", "-I", "id\"evil", "-q"])
+        assert rc_id == 0u8
+        let quoted_svg = std.sys.Fs.read_text("quoted.svg")?
+        assert quoted_svg.contains("id=\"id&quot;evil\"")
+
+        // Regression: Markdown with -o out.png renders PNG files rather than writing markdown into out.png
+        let rc_md_png = run_cli(["-i", "README.md", "-o", "slides/deck.png", "-q"])
+        assert rc_md_png == 0u8
+        assert std.sys.Fs.exists("slides/deck-1.png")?
+        assert !std.sys.Fs.exists("slides/deck.png")?
+        let deck_png = std.sys.Fs.read("slides/deck-1.png")?
+        assert deck_png.len() > 64u64 && deck_png[0u64] == 137u8
     }
 }

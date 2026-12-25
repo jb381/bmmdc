@@ -262,7 +262,47 @@
       "speedup": 947.8
     },
     {
-      "name": "Batch 20 diagrams -> SVG",
+      "name": "Markdown 20 diagrams -> SVG (1 proc)",
+      "bmmdc": {
+        "runs": 15,
+        "median_ms": 3.32,
+        "mean_ms": 3.426,
+        "min_ms": 3.253,
+        "max_ms": 3.855,
+        "samples_ms": [
+          3.32,
+          3.787,
+          3.253,
+          3.633,
+          3.855,
+          3.294,
+          3.295,
+          3.378,
+          3.262,
+          3.297,
+          3.336,
+          3.444,
+          3.317,
+          3.651,
+          3.272
+        ]
+      },
+      "mmdc": {
+        "runs": 3,
+        "median_ms": 8594.014,
+        "mean_ms": 8618.673,
+        "min_ms": 8573.867,
+        "max_ms": 8688.138,
+        "samples_ms": [
+          8688.138,
+          8573.867,
+          8594.014
+        ]
+      },
+      "speedup": 2588.6
+    },
+    {
+      "name": "Batch 20 diagrams (vs 20 mmdc runs)",
       "bmmdc": {
         "runs": 15,
         "median_ms": 4.455,
