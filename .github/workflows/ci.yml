@@ -75,3 +75,15 @@ jobs:
           test -s /tmp/action-test/sankey.svg
           grep -q "<svg " /tmp/action-test/sankey.svg
           grep -q "API Gateway" /tmp/action-test/sankey.svg
+
+  test-homebrew:
+    name: Test Homebrew tap (macos-15)
+    runs-on: macos-15
+    steps:
+      - name: Install and test jb381/tap/bmmdc
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install jb381/tap/bmmdc
+          bmmdc --version
+          brew test bmmdc

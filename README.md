@@ -93,6 +93,13 @@ All 20 unique corpus diagrams (`fixtures/corpus/01..20.mmd`: 8 flowcharts, 5 seq
 
 ## Quick Start
 
+### Homebrew (macOS arm64 & Linux)
+
+```sh
+brew install jb381/tap/bmmdc
+bmmdc --version
+```
+
 ### One-Line Install (macOS arm64, Linux x86_64 & Linux arm64)
 
 Auto-detects your platform, verifies `SHA256SUMS.txt`, and installs `bmmdc` to `~/.local/bin`:
