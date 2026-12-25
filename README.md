@@ -103,6 +103,7 @@ curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.1.0-
 ```sh
 git clone https://github.com/jb381/bmmdc.git
 cd bmmdc
+blood pkg fetch
 blood check
 blood lint
 blood test

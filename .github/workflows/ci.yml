@@ -14,12 +14,14 @@ jobs:
 
       - name: Install Blood v0.0.23
         run: |
-          curl -fsSL https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh | sh -s -- --version 0.0.23
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/anomalyco/blood/dev/tools/install/install.sh | sh -s -- --version 0.0.23
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Check, lint & test bmmdc
         run: |
           blood --version
+          blood pkg fetch
           blood check
           blood lint
           blood test
@@ -27,6 +29,7 @@ jobs:
       - name: Check & lint video package
         working-directory: video
         run: |
+          blood pkg fetch
           blood check
           blood lint
 
