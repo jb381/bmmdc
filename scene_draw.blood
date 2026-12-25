@@ -14,11 +14,15 @@ pub enum CustomDiagramKind {
     GitGraph
     Mindmap
     Timeline
+    Sankey
+    XyChart
+    Quadrant
 }
 
 /// Skips leading blank lines, `%%` comments, and optional `--- ... ---` frontmatter,
-/// returning the first custom diagram header if `src` is `classDiagram`, `erDiagram`,
-/// `gantt`, `gitGraph`, `mindmap`, or `timeline`.
+/// returning the first custom diagram header if `src` is handled by a pure-Blood
+/// extension engine (`classDiagram`, `erDiagram`, `gantt`, `gitGraph`, `mindmap`,
+/// `timeline`, `sankey-beta`, `xychart-beta`, `quadrantChart`).
 pub fn sniff_custom_diagram(src: str) -> Option<(CustomDiagramKind, u64)> {
     let lines = src.split("\n")
     let n = lines.len()
@@ -66,6 +70,15 @@ pub fn sniff_custom_diagram(src: str) -> Option<(CustomDiagramKind, u64)> {
         }
         if t == "timeline" || t.starts_with("timeline ") {
             return .Some((.Timeline, i))
+        }
+        if t == "sankey-beta" || t == "sankey" || t.starts_with("sankey-beta ") || t.starts_with("sankey ") {
+            return .Some((.Sankey, i))
+        }
+        if t == "xychart-beta" || t == "xychart" || t.starts_with("xychart-beta ") || t.starts_with("xychart ") {
+            return .Some((.XyChart, i))
+        }
+        if t == "quadrantChart" || t.starts_with("quadrantChart ") {
+            return .Some((.Quadrant, i))
         }
         return .None
     }

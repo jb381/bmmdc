@@ -124,7 +124,7 @@ def main() -> int:
                 assert r.stat().st_size > 200, f"mmdc output {r.name} unexpectedly tiny"
             print(f"\nUpstream parity: mmdc 12.2.0 cleanly rendered all {len(rendered)}/20 unique corpus diagrams.")
 
-        # 3. Verify extended pure-Blood diagram families (class, ER, gantt, gitGraph, mindmap, timeline)
+        # 3. Verify extended pure-Blood diagram families (9 engines -> 13 families total)
         extended = [
             ("class.mmd", ["Renderer", "SvgBackend", "PngBackend", "Scene"]),
             ("er.mmd", ["CUSTOMER", "ORDER", "LINE_ITEM", "PRODUCT"]),
@@ -132,6 +132,9 @@ def main() -> int:
             ("gitgraph.mmd", ["main", "feat/diagrams", "v0.3.0"]),
             ("mindmap.mmd", ["bmmdc", "Backends", "Diagrams", "Zero Chrome"]),
             ("timeline.mmd", ["Evolution of bmmdc", "v0.1.0", "v0.3.0"]),
+            ("sankey.mmd", ["Web", "API Gateway", "Cache Hit", "200 OK"]),
+            ("xychart.mmd", ["CI Diagram Render Time", "Batch50", "10000"]),
+            ("quadrant.mmd", ["Mermaid CLI Feature Priority", "Quick Wins", "Zero Chrome CLI"]),
         ]
         for fname, tokens in extended:
             src = ROOT / "fixtures" / fname
@@ -147,7 +150,7 @@ def main() -> int:
             pdf_len = check_pdf(pdf_p)
             print(f"  OK ext/{fname:<24s} SVG={sw:6.1f}x{sh:<6.1f}  PNG2x={pw:4d}x{ph:<4d}  PDF={pdf_len:6d} B")
 
-    print("\nPASS: 20/20 unique corpus + 6 extended diagram families (10 total) verified across SVG, PNG (2x), PDF, and labels.")
+    print("\nPASS: 20/20 unique corpus + 9 extended diagram families (13 total) verified across SVG, PNG (2x), PDF, and labels.")
     return 0
 
 

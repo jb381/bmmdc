@@ -1,7 +1,7 @@
 /// Drop-in `mmdc 12.2.0` CLI argument parser and help text.
 namespace bmmdc
 
-pub const VERSION: str = "0.3.0"
+pub const VERSION: str = "0.4.0"
 
 @derive(Copy, Eq, Show)
 pub enum OutputFormat {
@@ -85,6 +85,8 @@ pub struct Options {
     pub no_font_embed: bool = false
     pub quiet: bool = false
     pub check_only: bool = false
+    pub watch: bool = false
+    pub watch_interval_ms: u64 = 200u64
     pub bare: bool = false
     pub show_help: bool = false
     pub show_version: bool = false
@@ -248,6 +250,20 @@ pub fn parse_args(args: [str]) -> Options fails { CliError } {
         } else if arg == "--check" {
             opts.check_only = true
             i += 1u64
+        } else if arg == "-W" || arg == "--watch" {
+            opts.watch = true
+            i += 1u64
+        } else if arg == "--watch-interval" {
+            let v = next_arg(args, i, arg)?
+            let ms = try { std.num.parse_u64(v)? } catch {
+                std.Malformed { .. } => fail CliError { message: "invalid integer '$v' for --watch-interval" },
+                std.Overflow { .. } => fail CliError { message: "value '$v' out of range for --watch-interval" },
+            }
+            if ms < 25u64 || ms > 10000u64 {
+                fail CliError { message: "--watch-interval must be between 25 and 10000 ms (got $v)" }
+            }
+            opts.watch_interval_ms = ms
+            i += 2u64
         } else if arg == "--bare" {
             opts.bare = true
             i += 1u64
@@ -296,6 +312,8 @@ pub fn help_text() -> str {
     out.push_str("  -a, --artefacts <path>            Output directory for diagrams extracted from Markdown\n")
     out.push_str("  -q, --quiet                       Suppress status output\n")
     out.push_str("  --check                           Validate Mermaid diagrams without writing output files\n")
+    out.push_str("  -W, --watch                       Watch input file or directory and re-render on changes\n")
+    out.push_str("  --watch-interval <ms>             Watch poll interval in milliseconds (default: 200)\n")
     out.push_str("  --bare                            Emit bare <svg> without background rect\n")
     out.push_str("  -V, --version                     Output the version number\n")
     out.push_str("  -h, --help                        Display this help message\n")

@@ -1,0 +1,373 @@
+/// Pure-Blood Mermaid `sankey-beta` / `sankey` parser and layered flow-ribbon renderer.
+/// Supports CSV `source,target,value` rows (quoted or unquoted), optional `title`,
+/// multi-layer topological layout, smooth Hermite S-curve ribbons, and value labels.
+namespace bmmdc
+
+priv struct SankeyNode {
+    priv name: str
+    priv col: u64 = 0u64
+    priv in_total: f32 = 0.0f32
+    priv out_total: f32 = 0.0f32
+    priv flow: f32 = 0.0f32
+    priv x: f32 = 0.0f32
+    priv y: f32 = 0.0f32
+    priv h: f32 = 0.0f32
+    priv out_cursor: f32 = 0.0f32
+    priv in_cursor: f32 = 0.0f32
+}
+
+@derive(Copy)
+priv struct SankeyLink {
+    priv src: u64
+    priv dst: u64
+    priv value: f32
+}
+
+priv fn find_or_add_sankey_node(mut nodes: Vec<SankeyNode>, name: str) -> u64 {
+    for i in 0u64..nodes.len() {
+        if nodes[i].name == name { return i }
+    }
+    let idx = nodes.len()
+    nodes.push(SankeyNode { name: name.clone() })
+    idx
+}
+
+priv fn parse_csv_three(line: str) -> Option<(str, str, str)> {
+    let fields: Vec<str> = []
+    let cur = std.bytes.Bytes.new()
+    let in_quotes = false
+    let n = line.len()
+    let i: u64 = 0u64
+    while i < n {
+        let ch = line.byte(i)
+        if ch == 34u8 {
+            // Double-quote escape "" inside quoted field
+            if in_quotes && i + 1u64 < n && line.byte(i + 1u64) == 34u8 {
+                cur.push_byte(34u8)
+                i += 2u64
+                continue
+            }
+            in_quotes = !in_quotes
+            i += 1u64
+            continue
+        }
+        if ch == 44u8 && !in_quotes {
+            fields.push(std.bytes.Bytes.into_str_lossy(move cur).trim().clone())
+            cur = std.bytes.Bytes.new()
+            i += 1u64
+            continue
+        }
+        cur.push_byte(ch)
+        i += 1u64
+    }
+    fields.push(std.bytes.Bytes.into_str_lossy(move cur).trim().clone())
+    if fields.len() < 3u64 { return .None }
+    .Some((fields[0u64].clone(), fields[1u64].clone(), fields[2u64].clone()))
+}
+
+priv fn parse_f32_simple(s: str) -> Option<f32> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let neg = false
+    let i: u64 = 0u64
+    if t.byte(0u64) == 45u8 {
+        neg = true
+        i = 1u64
+    } else if t.byte(0u64) == 43u8 {
+        i = 1u64
+    }
+    if i >= t.len() { return .None }
+    let int_part: f64 = 0.0f64
+    let frac_part: f64 = 0.0f64
+    let frac_div: f64 = 1.0f64
+    let seen_dot = false
+    let seen_digit = false
+    while i < t.len() {
+        let b = t.byte(i)
+        if b >= 48u8 && b <= 57u8 {
+            seen_digit = true
+            let d = (b - 48u8).to_f64()
+            if seen_dot {
+                frac_div *= 10.0f64
+                frac_part += d / frac_div
+            } else {
+                int_part = int_part * 10.0f64 + d
+            }
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+        } else {
+            return .None
+        }
+        i += 1u64
+    }
+    if !seen_digit { return .None }
+    let v = (int_part + frac_part).to_f32()
+    .Some(if neg { -v } else { v })
+}
+
+priv fn fmt_compact_num(v: f32) -> str {
+    let r = (v * 10.0f32 + (if v >= 0.0f32 { 0.5f32 } else { -0.5f32 })).to_i64()
+    if r % 10i64 == 0i64 {
+        "${r / 10i64}"
+    } else {
+        let neg = r < 0i64
+        let a = if neg { -r } else { r }
+        let whole = a / 10i64
+        let tenth = a % 10i64
+        if neg { "-${whole}.${tenth}" } else { "${whole}.${tenth}" }
+    }
+}
+
+priv fn sankey_palette(idx: u64, style: mermaid.Style) -> color.Rgba {
+    let k = idx % 6u64
+    if k == 0u64 { style.node_border }
+    else if k == 1u64 { color.Rgba { r: 0.06f32, g: 0.72f32, b: 0.51f32, a: 1.0f32 } }
+    else if k == 2u64 { color.Rgba { r: 0.96f32, g: 0.62f32, b: 0.04f32, a: 1.0f32 } }
+    else if k == 3u64 { color.Rgba { r: 0.23f32, g: 0.51f32, b: 0.96f32, a: 1.0f32 } }
+    else if k == 4u64 { color.Rgba { r: 0.66f32, g: 0.33f32, b: 0.97f32, a: 1.0f32 } }
+    else { color.Rgba { r: 0.93f32, g: 0.28f32, b: 0.60f32, a: 1.0f32 } }
+}
+
+/// Renders a smooth horizontal Hermite S-curve ribbon between `(x0, sy0..sy1)` and `(x1, ty0..ty1)`.
+priv fn push_sankey_ribbon(
+    mut sc: mermaid.Scene,
+    x0: f32,
+    sy0: f32,
+    sy1: f32,
+    x1: f32,
+    ty0: f32,
+    ty1: f32,
+    col: color.Rgba,
+    layer: u8,
+) {
+    let steps: u64 = 24u64
+    let from = sc.tris.len().to_u32()
+    let prev_x = x0
+    let prev_top = sy0
+    let prev_bot = sy1
+
+    for s in 1u64..(steps + 1u64) {
+        let t = s.to_f32() / steps.to_f32()
+        let ease = t * t * (3.0f32 - 2.0f32 * t)
+        let nx = x0 + (x1 - x0) * t
+        let ntop = sy0 + (ty0 - sy0) * ease
+        let nbot = sy1 + (ty1 - sy1) * ease
+
+        sc.tris.push(mermaid.SceneTri {
+            a: mermaid.Pt { x: prev_x, y: prev_top },
+            b: mermaid.Pt { x: nx, y: ntop },
+            c: mermaid.Pt { x: nx, y: nbot },
+        })
+        sc.tris.push(mermaid.SceneTri {
+            a: mermaid.Pt { x: prev_x, y: prev_top },
+            b: mermaid.Pt { x: nx, y: nbot },
+            c: mermaid.Pt { x: prev_x, y: prev_bot },
+        })
+
+        prev_x = nx
+        prev_top = ntop
+        prev_bot = nbot
+    }
+    sc.fills.push(.Tris { from, len: (steps * 2u64).to_u32(), color: col, layer })
+}
+
+pub fn render_sankey_scene(src: str, header_line: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let title = ""
+    let nodes: Vec<SankeyNode> = []
+    let links: Vec<SankeyLink> = []
+
+    for i in (header_line + 1u64)..lines.len() {
+        let raw = lines[i].trim()
+        if raw.is_empty() || raw.starts_with("%%") { continue }
+        if raw.starts_with("title ") {
+            title = raw[6u64..raw.len()].trim().clone()
+            continue
+        }
+        if parse_csv_three(raw) is .Some((s_name, t_name, v_str)) {
+            if s_name.is_empty() || t_name.is_empty() { continue }
+            if parse_f32_simple(v_str) is .Some(val) {
+                if val <= 0.0f32 { continue }
+                let si = find_or_add_sankey_node(mut nodes, s_name)
+                let ti = find_or_add_sankey_node(mut nodes, t_name)
+                links.push(SankeyLink { src: si, dst: ti, value: val })
+            }
+        }
+    }
+
+    if links.is_empty() {
+        fail DiagramError { message: "sankey diagram contains no valid source,target,value flows" }
+    }
+
+    // Accumulate node inflow/outflow
+    for li in 0u64..links.len() {
+        let l = links[li]
+        nodes[l.src].out_total += l.value
+        nodes[l.dst].in_total += l.value
+    }
+    for n in mut nodes {
+        n.flow = std.f32.max(n.in_total, n.out_total)
+    }
+
+    // Assign topological columns via bounded Bellman-Ford relaxation (handles DAGs + cycles safely)
+    let max_iters = nodes.len() + 1u64
+    for _iter in 0u64..max_iters {
+        let changed = false
+        for li in 0u64..links.len() {
+            let l = links[li]
+            if l.src == l.dst { continue }
+            let want = nodes[l.src].col + 1u64
+            if want > nodes[l.dst].col && want < nodes.len() {
+                nodes[l.dst].col = want
+                changed = true
+            }
+        }
+        if !changed { break }
+    }
+
+    let max_col: u64 = 0u64
+    for i in 0u64..nodes.len() {
+        if nodes[i].col > max_col { max_col = nodes[i].col }
+    }
+    let num_cols = max_col + 1u64
+
+    // Compute scale so the tallest column fits cleanly inside target plot height
+    let target_h: f32 = 300.0f32
+    let node_gap: f32 = 18.0f32
+    let node_w: f32 = 16.0f32
+    let px_per_unit: f32 = 1000000.0f32
+    for c in 0u64..num_cols {
+        let col_flow: f32 = 0.0f32
+        let count: u64 = 0u64
+        for i in 0u64..nodes.len() {
+            if nodes[i].col == c {
+                col_flow += nodes[i].flow
+                count += 1u64
+            }
+        }
+        if col_flow > 0.0f32 {
+            let avail = std.f32.max(80.0f32, target_h - (if count > 1u64 { (count - 1u64).to_f32() * node_gap } else { 0.0f32 }))
+            let ratio = avail / col_flow
+            if ratio < px_per_unit { px_per_unit = ratio }
+        }
+    }
+    if px_per_unit > 40.0f32 { px_per_unit = 40.0f32 }
+
+    // Measure left & right label margins
+    let left_label_w: f32 = 0.0f32
+    let right_label_w: f32 = 0.0f32
+    let mid_label_w: f32 = 0.0f32
+    for i in 0u64..nodes.len() {
+        let lbl = "${nodes[i].name} (${fmt_compact_num(nodes[i].flow)})"
+        let w = est_text_w(lbl, style.edge_font_pt) + 12.0f32
+        if nodes[i].col == 0u64 {
+            left_label_w = std.f32.max(left_label_w, w)
+        } else if nodes[i].col == max_col {
+            right_label_w = std.f32.max(right_label_w, w)
+        } else {
+            mid_label_w = std.f32.max(mid_label_w, w)
+        }
+    }
+
+    let margin: f32 = 24.0f32
+    let title_h: f32 = if title.is_empty() { 0.0f32 } else { 36.0f32 }
+    let col_step = std.f32.max(185.0f32, mid_label_w + 80.0f32)
+    let plot_x0 = margin + left_label_w + 6.0f32
+    let plot_y0 = margin + title_h
+
+    // Layout nodes vertically centered per column
+    let max_col_h: f32 = 0.0f32
+    for c in 0u64..num_cols {
+        let h_sum: f32 = 0.0f32
+        let count: u64 = 0u64
+        for i in 0u64..nodes.len() {
+            if nodes[i].col == c {
+                let nh = std.f32.max(14.0f32, nodes[i].flow * px_per_unit)
+                h_sum += nh
+                count += 1u64
+            }
+        }
+        let col_h = h_sum + (if count > 1u64 { (count - 1u64).to_f32() * node_gap } else { 0.0f32 })
+        if col_h > max_col_h { max_col_h = col_h }
+    }
+
+    for c in 0u64..num_cols {
+        let h_sum: f32 = 0.0f32
+        let count: u64 = 0u64
+        for i in 0u64..nodes.len() {
+            if nodes[i].col == c {
+                h_sum += std.f32.max(14.0f32, nodes[i].flow * px_per_unit)
+                count += 1u64
+            }
+        }
+        let col_h = h_sum + (if count > 1u64 { (count - 1u64).to_f32() * node_gap } else { 0.0f32 })
+        let cur_y = plot_y0 + (max_col_h - col_h) * 0.5f32
+        let cx = plot_x0 + c.to_f32() * col_step
+        for n in mut nodes {
+            if n.col == c {
+                let nh = std.f32.max(14.0f32, n.flow * px_per_unit)
+                n.x = cx
+                n.y = cur_y
+                n.h = nh
+                n.out_cursor = cur_y
+                n.in_cursor = cur_y
+                cur_y += nh + node_gap
+            }
+        }
+    }
+
+    let total_w = plot_x0 + max_col.to_f32() * col_step + node_w + 10.0f32 + right_label_w + margin
+    let total_h = plot_y0 + max_col_h + margin
+
+    let sc = mermaid.Scene {
+        width: total_w,
+        height: total_h,
+    }
+
+    if !title.is_empty() {
+        scene_label(mut sc, title, margin, margin, total_w - margin * 2.0f32, 26.0f32, mermaid.FontSpec { size_pt: style.font_pt + 3.0f32, weight: 700u16 }, .Center, style.text)
+    }
+
+    // Draw smooth S-curve ribbons at layer 1
+    for li in 0u64..links.len() {
+        let l = links[li]
+        let s_out = nodes[l.src].out_total
+        let s_h = nodes[l.src].h
+        let d_in = nodes[l.dst].in_total
+        let d_h = nodes[l.dst].h
+        let sh = if s_out > 0.0f32 { (l.value / s_out) * s_h } else { 4.0f32 }
+        let dh = if d_in > 0.0f32 { (l.value / d_in) * d_h } else { 4.0f32 }
+        let sy0 = nodes[l.src].out_cursor
+        let sy1 = sy0 + sh
+        let ty0 = nodes[l.dst].in_cursor
+        let ty1 = ty0 + dh
+        nodes[l.src].out_cursor = sy1
+        nodes[l.dst].in_cursor = ty1
+
+        let scol = sankey_palette(l.src, style)
+        let dcol = sankey_palette(l.dst, style)
+        let mid_col = blend_rgba(scol, dcol, 0.35f32)
+        let soft = blend_rgba(style.surface, mid_col, 0.48f32)
+        let ribbon_col = color.Rgba { r: soft.r, g: soft.g, b: soft.b, a: 0.78f32 }
+
+        push_sankey_ribbon(mut sc, nodes[l.src].x + node_w, sy0, sy1, nodes[l.dst].x, ty0, ty1, ribbon_col, 1u8)
+    }
+
+    // Draw node bars (layer 2) and crisp labels
+    for i in 0u64..nodes.len() {
+        let n = nodes[i]
+        let col = sankey_palette(i, style)
+        scene_rect_fill(mut sc, n.x, n.y, node_w, n.h, 3.0f32, .Rounded, col, 2u8)
+        let lbl = "${n.name} (${fmt_compact_num(n.flow)})"
+        let lw = est_text_w(lbl, style.edge_font_pt) + 6.0f32
+        let lh: f32 = 18.0f32
+        let ly = n.y + (n.h - lh) * 0.5f32
+        if n.col == 0u64 {
+            scene_label(mut sc, lbl, n.x - lw - 8.0f32, ly, lw, lh, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Right, style.text)
+        } else {
+            scene_label(mut sc, lbl, n.x + node_w + 8.0f32, ly, lw, lh, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Left, style.text)
+        }
+    }
+
+    sc
+}

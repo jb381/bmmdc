@@ -36,6 +36,9 @@ priv fn parse_and_layout_scene(src: str, style: mermaid.Style) -> SceneOutcome {
                 .GitGraph => render_gitgraph_scene(src, hdr_idx, style)?,
                 .Mindmap => render_mindmap_scene(src, hdr_idx, style)?,
                 .Timeline => render_timeline_scene(src, hdr_idx, style)?,
+                .Sankey => render_sankey_scene(src, hdr_idx, style)?,
+                .XyChart => render_xychart_scene(src, hdr_idx, style)?,
+                .Quadrant => render_quadrant_scene(src, hdr_idx, style)?,
             }
             .Ok { scene: move sc }
         } catch {
@@ -174,7 +177,7 @@ priv fn read_stdin_text() -> str needs { std.sys.Stdio } fails { std.sys.IoError
 }
 
 /// Top-level CLI runner returning a POSIX exit code (`0` = success, `1` = error).
-pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
     let opts = try { parse_args(args)? } catch {
         CliError { message } => {
             std.sys.Stdio.eprintln("error: $message")
@@ -247,7 +250,27 @@ pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.T
         bare: opts.bare,
     }
 
-    // Dispatch: stdin vs directory vs markdown vs single mermaid file
+    // Dispatch: optional --watch loop or one-shot execution
+    if opts.watch {
+        match opts.input {
+            .None => {
+                std.sys.Stdio.eprintln("error: --watch requires an input file or directory (cannot watch stdin)")
+                return 1u8
+            },
+            .Some(in_path) => {
+                if in_path == "-" {
+                    std.sys.Stdio.eprintln("error: --watch cannot be used with stdin ('-')")
+                    return 1u8
+                }
+                return run_watch_loop(in_path, opts, params)
+            },
+        }
+    }
+
+    dispatch_once(opts, params)
+}
+
+priv fn dispatch_once(opts: Options, params: RenderParams) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
     match opts.input {
         .None => run_stdin(opts, params),
         .Some(in_path) => {
@@ -262,6 +285,76 @@ pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.T
             }
         },
     }
+}
+
+priv fn fnv1a_update(hash: u64, bytes: [u8]) -> u64 {
+    let h = hash
+    for i in 0u64..bytes.len() {
+        h = (h ^ bytes[i].to_u64()).wrapping_mul(1099511628211u64)
+    }
+    h
+}
+
+priv fn fingerprint_watch_target(in_path: str) -> u64 needs { std.sys.Fs } {
+    let h: u64 = 14695981039346656037u64
+    if is_directory(in_path) {
+        let rel_files: Vec<str> = []
+        try {
+            collect_mermaid_files(in_path, "", mut rel_files)?
+        } catch {
+            std.sys.IoError { .. } => return h,
+        }
+        rel_files.sort()
+        for i in 0u64..rel_files.len() {
+            let rel = rel_files[i]
+            h = fnv1a_update(h, std.bytes.of_str(rel).view_of())
+            h = (h ^ 255u64).wrapping_mul(1099511628211u64)
+            let full = std.path.join(in_path, rel)
+            let data = try { std.sys.Fs.read(full)? } catch { std.sys.IoError { .. } => [] }
+            h = fnv1a_update(h, data.view_of())
+            h = (h ^ 254u64).wrapping_mul(1099511628211u64)
+        }
+        h
+    } else {
+        let data = try { std.sys.Fs.read(in_path)? } catch { std.sys.IoError { .. } => [] }
+        fnv1a_update(h, data.view_of())
+    }
+}
+
+priv fn fmt_elapsed_ms(ns: u64) -> str {
+    let tenths = (ns + 50000u64) / 100000u64
+    let whole = tenths / 10u64
+    let frac = tenths % 10u64
+    "${whole}.${frac} ms"
+}
+
+priv fn run_watch_loop(in_path: str, opts: Options, params: RenderParams) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let t0 = std.time.Timer.start()
+    let _ = dispatch_once(opts, params)
+    let first_ns = std.time.Timer.elapsed_ns(t0)
+    let last_fp = fingerprint_watch_target(in_path)
+    if !opts.quiet {
+        std.sys.Stdio.eprintln("watch: initial pass finished in ${fmt_elapsed_ms(first_ns)} — watching '$in_path' (${opts.watch_interval_ms} ms poll, Ctrl-C to stop)")
+    }
+    let sleep_dur = std.time.millis(opts.watch_interval_ms.to_i64())
+    while true {
+        std.time.sleep(sleep_dur)
+        let fp = fingerprint_watch_target(in_path)
+        if fp != last_fp {
+            last_fp = fp
+            let t = std.time.Timer.start()
+            let rc = dispatch_once(opts, params)
+            let dt = std.time.Timer.elapsed_ns(t)
+            if !opts.quiet {
+                if rc == 0u8 {
+                    std.sys.Stdio.eprintln("watch: rebuilt '$in_path' in ${fmt_elapsed_ms(dt)}")
+                } else {
+                    std.sys.Stdio.eprintln("watch: rebuild failed (${fmt_elapsed_ms(dt)}) — waiting for next edit")
+                }
+            }
+        }
+    }
+    0u8
 }
 
 priv fn run_stdin(opts: Options, params: RenderParams) -> u8 needs { std.sys.Fs, std.sys.Stdio } {

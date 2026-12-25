@@ -1,0 +1,88 @@
+name: "bmmdc — Browser-free Mermaid CLI"
+description: "Validate or render Mermaid diagrams to SVG, PNG, or PDF in milliseconds without Chrome or Node.js."
+branding:
+  icon: "zap"
+  color: "red"
+
+inputs:
+  input:
+    description: "Input Mermaid file (.mmd/.mermaid), Markdown file (.md), or directory"
+    required: true
+  output:
+    description: "Output file or directory (omit when check is true)"
+    required: false
+    default: ""
+  format:
+    description: "Output format: svg, png, or pdf"
+    required: false
+    default: ""
+  theme:
+    description: "Mermaid theme (default, dark, forest, neutral, base, neo, neo-dark, redux*, blood, null)"
+    required: false
+    default: ""
+  scale:
+    description: "Scale factor for PNG/SVG/PDF output (e.g. 2)"
+    required: false
+    default: ""
+  background:
+    description: "Background color (e.g. transparent, #0d1117, white)"
+    required: false
+    default: ""
+  jobs:
+    description: "Max parallel worker count for Markdown/directory batches"
+    required: false
+    default: ""
+  check:
+    description: "Set to 'true' to validate diagrams (--check) without writing output files"
+    required: false
+    default: "false"
+  extra-args:
+    description: "Additional CLI arguments passed directly to bmmdc"
+    required: false
+    default: ""
+  version:
+    description: "bmmdc release tag to install (defaults to latest)"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install bmmdc binary
+      shell: bash
+      env:
+        BMMDC_VERSION: ${{ inputs.version }}
+        BMMDC_INSTALL_DIR: ${{ runner.temp }}/bmmdc-bin
+      run: |
+        set -euo pipefail
+        sh "${{ github.action_path }}/install.sh"
+        echo "${BMMDC_INSTALL_DIR}" >> "$GITHUB_PATH"
+
+    - name: Run bmmdc
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.input }}
+        OUTPUT_PATH: ${{ inputs.output }}
+        OUT_FORMAT: ${{ inputs.format }}
+        THEME: ${{ inputs.theme }}
+        SCALE: ${{ inputs.scale }}
+        BACKGROUND: ${{ inputs.background }}
+        JOBS: ${{ inputs.jobs }}
+        CHECK_ONLY: ${{ inputs.check }}
+        EXTRA_ARGS: ${{ inputs.extra-args }}
+      run: |
+        set -euo pipefail
+        ARGS=(-i "${INPUT_PATH}")
+        if [ -n "${OUTPUT_PATH}" ]; then ARGS+=(-o "${OUTPUT_PATH}"); fi
+        if [ -n "${OUT_FORMAT}" ]; then ARGS+=(-e "${OUT_FORMAT}"); fi
+        if [ -n "${THEME}" ]; then ARGS+=(-t "${THEME}"); fi
+        if [ -n "${SCALE}" ]; then ARGS+=(-s "${SCALE}"); fi
+        if [ -n "${BACKGROUND}" ]; then ARGS+=(-b "${BACKGROUND}"); fi
+        if [ -n "${JOBS}" ]; then ARGS+=(-j "${JOBS}"); fi
+        if [ "${CHECK_ONLY}" = "true" ]; then ARGS+=(--check); fi
+        if [ -n "${EXTRA_ARGS}" ]; then
+          # shellcheck disable=SC2206
+          EXTRA=(${EXTRA_ARGS})
+          ARGS+=("${EXTRA[@]}")
+        fi
+        bmmdc "${ARGS[@]}"

@@ -18,6 +18,8 @@ test "cli argument parsing covers all mmdc 12.2.0 flags" {
         "-I", "my-svg",
         "-a", "assets",
         "-q",
+        "-W",
+        "--watch-interval", "150",
         "-p", "puppeteer-config.json",
     ]
     let opts = parse_args(args)?
@@ -37,6 +39,8 @@ test "cli argument parsing covers all mmdc 12.2.0 flags" {
     assert opts.svg_id == .Some("my-svg")
     assert opts.artefacts == .Some("assets")
     assert opts.quiet
+    assert opts.watch
+    assert opts.watch_interval_ms == 150u64
 }
 
 test "css color parser handles hex, rgb, rgba, transparent, and names" {
@@ -80,7 +84,7 @@ test "config JSON and CLI precedence" {
     assert res2.bg_transparent
 }
 
-test "renders all 10 diagram families to SVG, PNG, and PDF" {
+test "renders all 13 diagram families to SVG, PNG, and PDF" {
     let built = build_style(.Some("blood"), .None, .None, .None)?
     let params = RenderParams {
         style: built.style,
@@ -101,6 +105,9 @@ test "renders all 10 diagram families to SVG, PNG, and PDF" {
         "gitGraph\n  commit id: \"init\"\n  branch dev\n  commit id: \"feat\"\n  checkout main\n  merge dev tag: \"v1.0\"",
         "mindmap\n  root((Blood))\n    Fast\n    Safe",
         "timeline\n  title Roadmap\n  2026 : v0.1 : v0.3",
+        "sankey-beta\n  Web,API,60\n  API,Cache,40\n  API,DB,20",
+        "xychart-beta\n  title \"Latency\"\n  x-axis [A, B, C]\n  y-axis \"ms\" 0 --> 100\n  bar [20, 55, 80]\n  line [25, 60, 85]",
+        "quadrantChart\n  title Priority\n  x-axis Low --> High\n  y-axis Low --> High\n  quadrant-1 Do Now\n  quadrant-2 Quick Wins\n  bmmdc: [0.3, 0.9]",
     ]
 
     for i in 0u64..diagrams.len() {
@@ -199,7 +206,7 @@ test "dashed strokes expand in PNG raster SVG and Latin-1 encodes cleanly in PDF
 }
 
 test "end-to-end CLI on virtual MemFs: single file, stdin, markdown, batch directory, and --check" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Live, std.tasks.PoolTasks } {
         std.sys.write_text("in.mmd", "flowchart TD\n  A[Blood] --> B[Fast]")?
         let rc_svg = run_cli(["-i", "in.mmd", "-o", "out.svg", "-t", "blood", "-q"])
         assert rc_svg == 0u8

@@ -1,0 +1,244 @@
+/// Pure-Blood Mermaid `quadrantChart` parser and 2×2 matrix renderer.
+/// Supports `title`, `x-axis Low --> High`, `y-axis Low --> High`, `quadrant-1..4`
+/// zone labels (1=TR, 2=TL, 3=BL, 4=BR), and plotted `[x, y]` labeled points.
+namespace bmmdc
+
+priv struct QuadrantPoint {
+    priv label: str
+    priv x: f32
+    priv y: f32
+}
+
+priv fn split_axis_ends(rest: str) -> (str, str) {
+    try {
+        let idx = rest.find("-->")?
+        let lo = strip_quotes_xy(rest[0u64..idx])
+        let hi = strip_quotes_xy(rest[(idx + 3u64)..rest.len()])
+        (lo, hi)
+    } catch {
+        std.NotFound { .. } => (strip_quotes_xy(rest), ""),
+    }
+}
+
+priv fn parse_quadrant_point(line: str) -> Option<QuadrantPoint> {
+    try {
+        let colon = line.find(":")?
+        let label = strip_quotes_xy(line[0u64..colon])
+        let rest = line[(colon + 1u64)..line.len()].trim()
+        if label.is_empty() || !rest.contains("[") { return .None }
+        let nums = parse_bracket_numbers(rest)
+        if nums.len() >= 2u64 {
+            let x = std.f32.clamp(nums[0u64], 0.02f32, 0.98f32)
+            let y = std.f32.clamp(nums[1u64], 0.02f32, 0.98f32)
+            return .Some(QuadrantPoint { label, x, y })
+        }
+        .None
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+}
+
+pub fn render_quadrant_scene(src: str, header_line: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let title = ""
+    let x_low = ""
+    let x_high = ""
+    let y_low = ""
+    let y_high = ""
+    let q1 = ""
+    let q2 = ""
+    let q3 = ""
+    let q4 = ""
+    let points: Vec<QuadrantPoint> = []
+
+    for i in (header_line + 1u64)..lines.len() {
+        let raw = lines[i].trim()
+        if raw.is_empty() || raw.starts_with("%%") { continue }
+        if raw.starts_with("title ") {
+            title = strip_quotes_xy(raw[6u64..raw.len()])
+        } else if raw.starts_with("x-axis ") {
+            let (lo, hi) = split_axis_ends(raw[7u64..raw.len()].trim())
+            x_low = move lo
+            x_high = move hi
+        } else if raw.starts_with("y-axis ") {
+            let (lo, hi) = split_axis_ends(raw[7u64..raw.len()].trim())
+            y_low = move lo
+            y_high = move hi
+        } else if raw.starts_with("quadrant-1 ") {
+            q1 = strip_quotes_xy(raw[11u64..raw.len()])
+        } else if raw.starts_with("quadrant-2 ") {
+            q2 = strip_quotes_xy(raw[11u64..raw.len()])
+        } else if raw.starts_with("quadrant-3 ") {
+            q3 = strip_quotes_xy(raw[11u64..raw.len()])
+        } else if raw.starts_with("quadrant-4 ") {
+            q4 = strip_quotes_xy(raw[11u64..raw.len()])
+        } else if parse_quadrant_point(raw) is .Some(pt) {
+            points.push(move pt)
+        }
+    }
+
+    if points.is_empty() && q1.is_empty() && q2.is_empty() && q3.is_empty() && q4.is_empty() {
+        fail DiagramError { message: "quadrantChart contains no quadrants or data points" }
+    }
+
+    let margin: f32 = 24.0f32
+    let title_h: f32 = if title.is_empty() { 0.0f32 } else { 36.0f32 }
+    let y_col_w: f32 = if y_low.is_empty() && y_high.is_empty() { 16.0f32 } else {
+        std.f32.max(88.0f32, std.f32.max(est_text_w(y_low, style.edge_font_pt), est_text_w(y_high, style.edge_font_pt)) + 16.0f32)
+    }
+    let plot_w: f32 = 460.0f32
+    let plot_h: f32 = 340.0f32
+    let x_row_h: f32 = if x_low.is_empty() && x_high.is_empty() { 16.0f32 } else { 32.0f32 }
+
+    let plot_x = margin + y_col_w
+    let plot_y = margin + title_h
+    let half_w = plot_w * 0.5f32
+    let half_h = plot_h * 0.5f32
+    let total_w = plot_x + plot_w + margin + 12.0f32
+    let total_h = plot_y + plot_h + x_row_h + margin
+
+    let sc = mermaid.Scene {
+        width: total_w,
+        height: total_h,
+    }
+
+    if !title.is_empty() {
+        scene_label(mut sc, title, plot_x, margin, plot_w, 26.0f32, mermaid.FontSpec { size_pt: style.font_pt + 3.0f32, weight: 700u16 }, .Center, style.text)
+    }
+
+    // 4 softly tinted quadrant panels (1=TR, 2=TL, 3=BL, 4=BR) at layer 0
+    let c1 = blend_rgba(style.node_fill, color.Rgba { r: 0.06f32, g: 0.72f32, b: 0.51f32, a: 1.0f32 }, 0.14f32)
+    let c2 = blend_rgba(style.node_fill, color.Rgba { r: 0.23f32, g: 0.51f32, b: 0.96f32, a: 1.0f32 }, 0.13f32)
+    let c3 = blend_rgba(style.node_fill, style.surface, 0.35f32)
+    let c4 = blend_rgba(style.node_fill, style.node_border, 0.12f32)
+
+    // Top-left = Q2, Top-right = Q1, Bottom-left = Q3, Bottom-right = Q4
+    scene_rect_fill(mut sc, plot_x, plot_y, half_w, half_h, 0.0f32, .Sharp, c2, 0u8)
+    scene_rect_fill(mut sc, plot_x + half_w, plot_y, half_w, half_h, 0.0f32, .Sharp, c1, 0u8)
+    scene_rect_fill(mut sc, plot_x, plot_y + half_h, half_w, half_h, 0.0f32, .Sharp, c3, 0u8)
+    scene_rect_fill(mut sc, plot_x + half_w, plot_y + half_h, half_w, half_h, 0.0f32, .Sharp, c4, 0u8)
+
+    // Crosshair dividers & outer frame (layer 1)
+    let div_col = blend_rgba(style.surface_border, style.text, 0.22f32)
+    scene_rect_fill(mut sc, plot_x + half_w - 0.75f32, plot_y, 1.5f32, plot_h, 0.0f32, .Sharp, div_col, 1u8)
+    scene_rect_fill(mut sc, plot_x, plot_y + half_h - 0.75f32, plot_w, 1.5f32, 0.0f32, .Sharp, div_col, 1u8)
+    scene_box_outline(mut sc, plot_x, plot_y, plot_w, plot_h, 4.0f32, style.surface_border, 1.4f32, 1u8)
+
+    // Track occupied label boxes (seeded with the 4 quadrant corner headers) for collision-free point labels
+    let placed_x: Vec<f32> = []
+    let placed_y: Vec<f32> = []
+    let placed_w: Vec<f32> = []
+    let placed_h: Vec<f32> = []
+
+    // Quadrant labels tucked into outer corners
+    if !q2.is_empty() {
+        let qw = est_text_w(q2, style.edge_font_pt) + 12.0f32
+        scene_label(mut sc, q2, plot_x + 10.0f32, plot_y + 8.0f32, half_w - 20.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Left, style.muted)
+        placed_x.push(plot_x + 10.0f32)
+        placed_y.push(plot_y + 8.0f32)
+        placed_w.push(qw)
+        placed_h.push(20.0f32)
+    }
+    if !q1.is_empty() {
+        let qw = est_text_w(q1, style.edge_font_pt) + 12.0f32
+        scene_label(mut sc, q1, plot_x + half_w + 10.0f32, plot_y + 8.0f32, half_w - 20.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Right, style.muted)
+        placed_x.push(plot_x + plot_w - 10.0f32 - qw)
+        placed_y.push(plot_y + 8.0f32)
+        placed_w.push(qw)
+        placed_h.push(20.0f32)
+    }
+    if !q3.is_empty() {
+        let qw = est_text_w(q3, style.edge_font_pt) + 12.0f32
+        scene_label(mut sc, q3, plot_x + 10.0f32, plot_y + plot_h - 24.0f32, half_w - 20.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Left, style.muted)
+        placed_x.push(plot_x + 10.0f32)
+        placed_y.push(plot_y + plot_h - 26.0f32)
+        placed_w.push(qw)
+        placed_h.push(20.0f32)
+    }
+    if !q4.is_empty() {
+        let qw = est_text_w(q4, style.edge_font_pt) + 12.0f32
+        scene_label(mut sc, q4, plot_x + half_w + 10.0f32, plot_y + plot_h - 24.0f32, half_w - 20.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Right, style.muted)
+        placed_x.push(plot_x + plot_w - 10.0f32 - qw)
+        placed_y.push(plot_y + plot_h - 26.0f32)
+        placed_w.push(qw)
+        placed_h.push(20.0f32)
+    }
+
+    // Axis end labels
+    if !x_low.is_empty() {
+        scene_label(mut sc, x_low, plot_x, plot_y + plot_h + 10.0f32, half_w - 8.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Left, style.text)
+    }
+    if !x_high.is_empty() {
+        scene_label(mut sc, x_high, plot_x + half_w + 8.0f32, plot_y + plot_h + 10.0f32, half_w - 8.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Right, style.text)
+    }
+    if !y_high.is_empty() {
+        scene_label(mut sc, y_high, margin, plot_y + 10.0f32, y_col_w - 10.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Right, style.text)
+    }
+    if !y_low.is_empty() {
+        scene_label(mut sc, y_low, margin, plot_y + plot_h - 28.0f32, y_col_w - 10.0f32, 18.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Right, style.text)
+    }
+
+    // Seed dot footprints so labels don't overlap neighboring dots either
+    let pr: f32 = 6.5f32
+    for pi in 0u64..points.len() {
+        let px = plot_x + points[pi].x * plot_w
+        let py = plot_y + (1.0f32 - points[pi].y) * plot_h
+        placed_x.push(px - pr - 2.0f32)
+        placed_y.push(py - pr - 2.0f32)
+        placed_w.push((pr + 2.0f32) * 2.0f32)
+        placed_h.push((pr + 2.0f32) * 2.0f32)
+    }
+
+    // Plotted points & collision-avoidant labels (above -> right -> below -> left)
+    let lh: f32 = 16.0f32
+    for pi in 0u64..points.len() {
+        let pt = points[pi]
+        let px = plot_x + pt.x * plot_w
+        let py = plot_y + (1.0f32 - pt.y) * plot_h
+        let col = sankey_palette(pi, style)
+        scene_rect_fill(mut sc, px - pr, py - pr, pr * 2.0f32, pr * 2.0f32, pr, .Circle, col, 2u8)
+        scene_rect_fill(mut sc, px - 2.3f32, py - 2.3f32, 4.6f32, 4.6f32, 2.3f32, .Circle, style.surface, 2u8)
+
+        let lw = est_text_w(pt.label, style.edge_font_pt) + 8.0f32
+        let cand_x = [
+            std.f32.clamp(px - lw * 0.5f32, plot_x + 6.0f32, plot_x + plot_w - lw - 6.0f32),
+            std.f32.clamp(px + pr + 5.0f32, plot_x + 6.0f32, plot_x + plot_w - lw - 6.0f32),
+            std.f32.clamp(px - lw * 0.5f32, plot_x + 6.0f32, plot_x + plot_w - lw - 6.0f32),
+            std.f32.clamp(px - pr - 5.0f32 - lw, plot_x + 6.0f32, plot_x + plot_w - lw - 6.0f32),
+        ]
+        let cand_y = [
+            std.f32.clamp(py - pr - lh - 4.0f32, plot_y + 4.0f32, plot_y + plot_h - lh - 4.0f32),
+            std.f32.clamp(py - lh * 0.5f32, plot_y + 4.0f32, plot_y + plot_h - lh - 4.0f32),
+            std.f32.clamp(py + pr + 4.0f32, plot_y + 4.0f32, plot_y + plot_h - lh - 4.0f32),
+            std.f32.clamp(py - lh * 0.5f32, plot_y + 4.0f32, plot_y + plot_h - lh - 4.0f32),
+        ]
+        let best_x = cand_x[0u64]
+        let best_y = cand_y[0u64]
+        let best_hits: u64 = 999u64
+        for ci in 0u64..4u64 {
+            let cx = cand_x[ci]
+            let cy = cand_y[ci]
+            let hits: u64 = 0u64
+            for oi in 0u64..placed_x.len() {
+                if cx < placed_x[oi] + placed_w[oi] && cx + lw > placed_x[oi]
+                    && cy < placed_y[oi] + placed_h[oi] && cy + lh > placed_y[oi]
+                {
+                    hits += 1u64
+                }
+            }
+            if hits < best_hits {
+                best_hits = hits
+                best_x = cx
+                best_y = cy
+                if hits == 0u64 { break }
+            }
+        }
+        placed_x.push(best_x)
+        placed_y.push(best_y)
+        placed_w.push(lw)
+        placed_h.push(lh)
+        scene_label(mut sc, pt.label, best_x, best_y, lw, lh, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Center, style.text)
+    }
+
+    sc
+}

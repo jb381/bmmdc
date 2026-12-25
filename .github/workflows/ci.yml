@@ -47,4 +47,5 @@ jobs:
           ls -lh ./bmmdc
           ./bmmdc --version
           ./bmmdc -i fixtures --check
+          sh -n install.sh
           python3 bench/verify_parity.py
