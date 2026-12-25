@@ -1,0 +1,104 @@
+/// Pure-Blood anti-aliased PNG renderer.
+///
+/// Converts `mermaid.Scene` to a self-contained SVG with vector stroke glyphs for every
+/// label, rasterizes it to RGBA8 via `pkg/svg`'s analytic anti-aliased scanline rasterizer,
+/// and encodes PNG bytes via `pkg/image` — zero Chromium, zero external fonts, zero FFI.
+namespace bmmdc
+
+pub struct PngError {
+    pub message: str
+}
+
+/// Removes `<text ...>...</text>` elements from SVG markup so vector stroke paths replace them.
+priv fn strip_text_tags(inner: str) -> str {
+    let lines = inner.split("\n")
+    let out = std.bytes.Bytes.with_capacity(inner.len())
+    for i in 0u64..lines.len() {
+        let line = lines[i]
+        if line.starts_with("<text ") {
+            continue
+        }
+        out.push_str(line)
+        if i + 1u64 < lines.len() {
+            out.push_byte('\n')
+        }
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// Builds a pure-vector SVG document (shapes + anti-aliased vector glyph paths) ready for `pkg/svg`.
+pub fn build_raster_svg(scene: mermaid.Scene, params: RenderParams) -> str {
+    let vw = clamp_dim(scene.width)
+    let vh = clamp_dim(scene.height)
+    let bare_inner = strip_text_tags(strip_svg_outer(mermaid.to_svg_bare(scene, params.style)))
+
+    let out = std.bytes.Bytes.with_capacity(bare_inner.len() + scene.labels.len() * 256u64 + 512u64)
+    out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")
+    push_f32_png(mut out, vw)
+    out.push_str("\" height=\"")
+    push_f32_png(mut out, vh)
+    out.push_str("\" viewBox=\"0 0 ")
+    push_f32_png(mut out, vw)
+    out.push_byte(' ')
+    push_f32_png(mut out, vh)
+    out.push_str("\">\n")
+
+    if !params.bare && !params.bg_transparent && params.style.surface_border.a >= 0.004f32 {
+        out.push_str("<rect x=\"0.5\" y=\"0.5\" width=\"")
+        push_f32_png(mut out, std.f32.max(1.0f32, vw - 1.0f32))
+        out.push_str("\" height=\"")
+        push_f32_png(mut out, std.f32.max(1.0f32, vh - 1.0f32))
+        out.push_str("\" fill=\"none\" stroke=\"")
+        push_hex_color(mut out, params.style.surface_border)
+        out.push_str("\" stroke-width=\"1\"/>\n")
+    }
+
+    out.push_str(bare_inner)
+
+    for i in 0u64..scene.labels.len() {
+        append_label_svg_paths(mut out, scene.labels[i])
+    }
+
+    out.push_str("</svg>\n")
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+priv fn push_f32_png(mut out: std.bytes.Bytes, v: f32) {
+    let buf: str = ""
+    std.text.push_f64_trimmed(mut buf, v.to_f64(), 2u8)
+    out.push_str(buf)
+}
+
+/// Renders a laid-out `mermaid.Scene` to PNG bytes.
+pub fn render_scene_png(scene: mermaid.Scene, params: RenderParams) -> Vec<u8> fails { PngError } {
+    let vw = clamp_dim(scene.width)
+    let vh = clamp_dim(scene.height)
+    let (out_w, out_h) = compute_output_dims(vw, vh, params.width, params.height, params.scale)
+    let px_w = std.num.max(1u64, (out_w + 0.5f32).to_u64())
+    let px_h = std.num.max(1u64, (out_h + 0.5f32).to_u64())
+
+    let raster_svg = build_raster_svg(scene, params)
+    let bg = if params.bare || params.bg_transparent {
+        svg.Rgba8 { r: 0u8, g: 0u8, b: 0u8, a: 0u8 }
+    } else {
+        color_to_svg_rgba8(params.bg_rgba)
+    }
+
+    let surface = try {
+        svg.render_with_background(raster_svg, px_w, px_h, bg)?
+    } catch {
+        e => fail PngError { message: "SVG rasterization failed: ${svg.error_message(e)}" },
+    }
+
+    let img = image.Image {
+        w: surface.width.to_u32(),
+        h: surface.height.to_u32(),
+        pixels: move surface.pixels,
+    }
+
+    try {
+        image.png_encode(img)?
+    } catch {
+        e => fail PngError { message: "PNG encoding failed: $e" },
+    }
+}

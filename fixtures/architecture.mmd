@@ -1,0 +1,25 @@
+flowchart TD
+    subgraph Ingest[Edge Ingestion]
+        Web([Web App]) --> LB[Load Balancer]
+        Mobile([Mobile SDK]) --> LB
+        Webhook([Webhooks]) --> LB
+    end
+
+    subgraph Compute[Core Pipeline]
+        LB --> Router{Request Router}
+        Router -->|/v1/query| QuerySvc[Query Engine]
+        Router -->|/v1/render| RenderSvc[Blood Render Worker]
+        Router -->|/v1/events| EventSvc[Event Collector]
+        RenderSvc --> CacheCheck{Cache Hit?}
+        CacheCheck -->|Yes| FastResp([Instant 200])
+        CacheCheck -->|No| Layout[Sugiyama Layout]
+        Layout --> Raster[SIMD Rasterizer]
+        Raster --> StorePut[Write Artifact]
+    end
+
+    subgraph Persistence[Storage Tier]
+        QuerySvc --> PrimaryDB[(Primary DB)]
+        EventSvc --> Stream[[Event Log]]
+        StorePut --> ObjStore[(Object Store)]
+        Stream --> Analytics[(Columnar Warehouse)]
+    end

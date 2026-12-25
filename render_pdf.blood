@@ -1,0 +1,304 @@
+/// Pure-Blood native vector PDF 1.7 exporter directly from `mermaid.Scene`.
+///
+/// Emits crisp vector fills, rounded rectangles, polygons, Bezier curves, dashed lines,
+/// and real selectable Type1 PDF text (Helvetica / Helvetica-Bold / Courier / Oblique)
+/// with zero Chromium, zero LaTeX, and zero FFI.
+namespace bmmdc
+
+priv const KAPPA: f32 = 0.55228475f32
+
+priv fn pdf_f(mut out: std.bytes.Bytes, v: f32) {
+    let clean = if std.f32.is_finite(v) { v } else { 0.0f32 }
+    let buf: str = ""
+    std.text.push_f64_trimmed(mut buf, clean.to_f64(), 3u8)
+    out.push_str(buf)
+}
+
+priv fn pdf_rgb(mut out: std.bytes.Bytes, c: color.Rgba, is_fill: bool) {
+    let r = color.to_srgb_u8(c.r).to_f32() / 255.0f32
+    let g = color.to_srgb_u8(c.g).to_f32() / 255.0f32
+    let b = color.to_srgb_u8(c.b).to_f32() / 255.0f32
+    pdf_f(mut out, r); out.push_byte(' ')
+    pdf_f(mut out, g); out.push_byte(' ')
+    pdf_f(mut out, b)
+    out.push_str(if is_fill { " rg\n" } else { " RG\n" })
+}
+
+priv fn pdf_rounded_rect_path(
+    mut out: std.bytes.Bytes,
+    x: f32,
+    y_top: f32,
+    w: f32,
+    h: f32,
+    rx_in: f32,
+    page_h: f32,
+) {
+    let x0 = x
+    let x1 = x + w
+    let y0 = page_h - (y_top + h)
+    let y1 = page_h - y_top
+    let r = std.f32.clamp(rx_in, 0.0f32, std.f32.min(w, h) * 0.5f32)
+    if r <= 0.05f32 {
+        pdf_f(mut out, x0); out.push_byte(' ')
+        pdf_f(mut out, y0); out.push_byte(' ')
+        pdf_f(mut out, w); out.push_byte(' ')
+        pdf_f(mut out, h); out.push_str(" re\n")
+        return
+    }
+    let k = r * KAPPA
+    // Bottom edge -> bottom-right -> right -> top-right -> top -> top-left -> left -> bottom-left
+    pdf_f(mut out, x0 + r); out.push_byte(' '); pdf_f(mut out, y0); out.push_str(" m\n")
+    pdf_f(mut out, x1 - r); out.push_byte(' '); pdf_f(mut out, y0); out.push_str(" l\n")
+    pdf_f(mut out, x1 - r + k); out.push_byte(' '); pdf_f(mut out, y0); out.push_byte(' ')
+    pdf_f(mut out, x1); out.push_byte(' '); pdf_f(mut out, y0 + r - k); out.push_byte(' ')
+    pdf_f(mut out, x1); out.push_byte(' '); pdf_f(mut out, y0 + r); out.push_str(" c\n")
+    pdf_f(mut out, x1); out.push_byte(' '); pdf_f(mut out, y1 - r); out.push_str(" l\n")
+    pdf_f(mut out, x1); out.push_byte(' '); pdf_f(mut out, y1 - r + k); out.push_byte(' ')
+    pdf_f(mut out, x1 - r + k); out.push_byte(' '); pdf_f(mut out, y1); out.push_byte(' ')
+    pdf_f(mut out, x1 - r); out.push_byte(' '); pdf_f(mut out, y1); out.push_str(" c\n")
+    pdf_f(mut out, x0 + r); out.push_byte(' '); pdf_f(mut out, y1); out.push_str(" l\n")
+    pdf_f(mut out, x0 + r - k); out.push_byte(' '); pdf_f(mut out, y1); out.push_byte(' ')
+    pdf_f(mut out, x0); out.push_byte(' '); pdf_f(mut out, y1 - r + k); out.push_byte(' ')
+    pdf_f(mut out, x0); out.push_byte(' '); pdf_f(mut out, y1 - r); out.push_str(" c\n")
+    pdf_f(mut out, x0); out.push_byte(' '); pdf_f(mut out, y0 + r); out.push_str(" l\n")
+    pdf_f(mut out, x0); out.push_byte(' '); pdf_f(mut out, y0 + r - k); out.push_byte(' ')
+    pdf_f(mut out, x0 + r - k); out.push_byte(' '); pdf_f(mut out, y0); out.push_byte(' ')
+    pdf_f(mut out, x0 + r); out.push_byte(' '); pdf_f(mut out, y0); out.push_str(" c h\n")
+}
+
+priv fn pdf_escape_string(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte('(')
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b == '(' || b == ')' || b == '\\' {
+            out.push_byte('\\')
+            out.push_byte(b)
+        } else if b >= 32u8 && b <= 126u8 {
+            out.push_byte(b)
+        } else {
+            out.push_byte(' ')
+        }
+    }
+    out.push_byte(')')
+}
+
+priv fn pdf_draw_arc(mut out: std.bytes.Bytes, st: mermaid.Stroke, page_h: f32) {
+    let cx = st.p0.x
+    let cy = st.p0.y
+    let a0 = st.ctrl.x
+    let a1 = st.ctrl.y
+    let r = st.p1.x
+    if !std.f32.is_finite(r) || r <= 0.01f32 { return }
+    let sweep = a1 - a0
+    let segs: u64 = 16u64
+    let step = sweep / segs.to_f32()
+    for i in 0u64..=segs {
+        let a = a0 + step * i.to_f32()
+        let x = cx + r * std.f32.cos(a)
+        let y = page_h - (cy + r * std.f32.sin(a))
+        pdf_f(mut out, x); out.push_byte(' '); pdf_f(mut out, y)
+        out.push_str(if i == 0u64 { " m\n" } else { " l\n" })
+    }
+    out.push_str("S\n")
+}
+
+/// Renders a laid-out `mermaid.Scene` into a standalone vector PDF 1.7 byte buffer.
+pub fn render_scene_pdf(scene: mermaid.Scene, params: RenderParams) -> Vec<u8> {
+    let vw = clamp_dim(scene.width)
+    let vh = clamp_dim(scene.height)
+    let margin: f32 = if params.pdf_fit { 0.0f32 } else { 24.0f32 }
+    let scale = if std.f32.is_finite(params.scale) && params.scale > 0.0f32 { params.scale } else { 1.0f32 }
+    let page_w = vw * scale + margin * 2.0f32
+    let page_h = vh * scale + margin * 2.0f32
+
+    let stream = std.bytes.Bytes.with_capacity(8192u64)
+
+    // Background fill (unless transparent)
+    if !params.bare && !params.bg_transparent {
+        pdf_rgb(mut stream, params.bg_rgba, true)
+        stream.push_str("0 0 ")
+        pdf_f(mut stream, page_w); stream.push_byte(' ')
+        pdf_f(mut stream, page_h); stream.push_str(" re f\n")
+    }
+
+    // Apply uniform scale + margin transform
+    stream.push_str("q\n")
+    pdf_f(mut stream, scale); stream.push_str(" 0 0 ")
+    pdf_f(mut stream, scale); stream.push_byte(' ')
+    pdf_f(mut stream, margin); stream.push_byte(' ')
+    pdf_f(mut stream, margin); stream.push_str(" cm\n")
+
+    // 1. Fills in layer order 0..4
+    for layer_idx in 0u64..4u64 {
+        let wanted = layer_idx.to_u8()
+        for i in 0u64..scene.fills.len() {
+            match scene.fills[i] {
+                .Rect { x, y, w, h, radius, corners, color: c, layer } => {
+                    if layer != wanted || w <= 0.0f32 || h <= 0.0f32 || c.a < 0.004f32 { continue }
+                    let min_dim = std.f32.min(w, h)
+                    let rx: f32 = match corners {
+                        .Sharp => 0.0f32,
+                        .Capsule | .Circle => min_dim * 0.5f32,
+                        .Rounded => std.f32.clamp(radius, 0.0f32, min_dim * 0.5f32),
+                    }
+                    pdf_rgb(mut stream, c, true)
+                    pdf_rounded_rect_path(mut stream, x, y, w, h, rx, vh)
+                    stream.push_str("f\n")
+                },
+                .Tris { from, len, color: c, layer } => {
+                    if layer != wanted || len == 0u32 || c.a < 0.004f32 { continue }
+                    let start = from.to_u64()
+                    let count = len.to_u64()
+                    if start > scene.tris.len() || count > scene.tris.len() - start { continue }
+                    pdf_rgb(mut stream, c, true)
+                    for k in 0u64..count {
+                        let tri = scene.tris[start + k]
+                        pdf_f(mut stream, tri.a.x); stream.push_byte(' '); pdf_f(mut stream, vh - tri.a.y); stream.push_str(" m\n")
+                        pdf_f(mut stream, tri.b.x); stream.push_byte(' '); pdf_f(mut stream, vh - tri.b.y); stream.push_str(" l\n")
+                        pdf_f(mut stream, tri.c.x); stream.push_byte(' '); pdf_f(mut stream, vh - tri.c.y); stream.push_str(" l h\n")
+                    }
+                    stream.push_str("f\n")
+                },
+            }
+        }
+    }
+
+    // 2. Strokes in layer order 0..4
+    for layer_idx in 0u64..4u64 {
+        let wanted = layer_idx.to_u8()
+        for i in 0u64..scene.strokes.len() {
+            let st = scene.strokes[i]
+            if st.layer != wanted || st.color.a < 0.004f32 { continue }
+            stream.push_str("q\n")
+            pdf_rgb(mut stream, st.color, false)
+            pdf_f(mut stream, st.width); stream.push_str(" w\n")
+            stream.push_str(if st.round_cap { "1 J 1 j\n" } else { "0 J 1 j\n" })
+            if std.f32.is_finite(st.dash_period) && st.dash_period > 0.05f32 {
+                let duty = std.f32.clamp(st.dash_duty, 0.05f32, 0.95f32)
+                let on = st.dash_period * duty
+                let off = st.dash_period - on
+                stream.push_byte('[')
+                pdf_f(mut stream, on); stream.push_byte(' ')
+                pdf_f(mut stream, off); stream.push_str("] 0 d\n")
+            }
+            match st.kind {
+                .Line => {
+                    pdf_f(mut stream, st.p0.x); stream.push_byte(' '); pdf_f(mut stream, vh - st.p0.y); stream.push_str(" m\n")
+                    pdf_f(mut stream, st.p1.x); stream.push_byte(' '); pdf_f(mut stream, vh - st.p1.y); stream.push_str(" l S\n")
+                },
+                .QuadBezier => {
+                    // Elevate quadratic Bezier (p0, ctrl, p1) to exact cubic Bezier (p0, c1, c2, p1)
+                    let c1x = st.p0.x + (2.0f32 / 3.0f32) * (st.ctrl.x - st.p0.x)
+                    let c1y = st.p0.y + (2.0f32 / 3.0f32) * (st.ctrl.y - st.p0.y)
+                    let c2x = st.p1.x + (2.0f32 / 3.0f32) * (st.ctrl.x - st.p1.x)
+                    let c2y = st.p1.y + (2.0f32 / 3.0f32) * (st.ctrl.y - st.p1.y)
+                    pdf_f(mut stream, st.p0.x); stream.push_byte(' '); pdf_f(mut stream, vh - st.p0.y); stream.push_str(" m\n")
+                    pdf_f(mut stream, c1x); stream.push_byte(' '); pdf_f(mut stream, vh - c1y); stream.push_byte(' ')
+                    pdf_f(mut stream, c2x); stream.push_byte(' '); pdf_f(mut stream, vh - c2y); stream.push_byte(' ')
+                    pdf_f(mut stream, st.p1.x); stream.push_byte(' '); pdf_f(mut stream, vh - st.p1.y); stream.push_str(" c S\n")
+                },
+                .Arc => pdf_draw_arc(mut stream, st, vh),
+            }
+            stream.push_str("Q\n")
+        }
+    }
+
+    // 3. Real selectable PDF Type1 text labels
+    for i in 0u64..scene.labels.len() {
+        let lbl = scene.labels[i]
+        if lbl.text.is_empty() { continue }
+        let font_pt = if std.f32.is_finite(lbl.font.size_pt) && lbl.font.size_pt > 1.0f32 { lbl.font.size_pt } else { 12.0f32 }
+        let font_name: str = if lbl.font.mono { "/F3" }
+            else if lbl.font.weight >= 600u16 { "/F2" }
+            else if lbl.font.italic { "/F4" }
+            else { "/F1" }
+        let est_w = measure_stroke_text(lbl.text, font_pt) * 0.94f32
+        let tx: f32 = match lbl.align {
+            .Left => lbl.x,
+            .Center => lbl.x + (lbl.w - est_w) * 0.5f32,
+            .Right => lbl.x + lbl.w - est_w,
+        }
+        let baseline_y = vh - (lbl.y + lbl.h * 0.5f32 + font_pt * 0.34f32)
+        pdf_rgb(mut stream, lbl.color, true)
+        stream.push_str("BT ")
+        stream.push_str(font_name)
+        stream.push_byte(' ')
+        pdf_f(mut stream, font_pt)
+        stream.push_str(" Tf ")
+        pdf_f(mut stream, tx); stream.push_byte(' ')
+        pdf_f(mut stream, baseline_y); stream.push_str(" Td ")
+        pdf_escape_string(mut stream, lbl.text)
+        stream.push_str(" Tj ET\n")
+    }
+
+    stream.push_str("Q\n")
+
+    // Assemble PDF 1.7 container with exact xref byte offsets
+    let out = std.bytes.Bytes.with_capacity(stream.len() + 2048u64)
+    out.push_str("%PDF-1.7\n")
+    out.push_bytes([37u8, 226u8, 227u8, 207u8, 211u8, 10u8])
+
+    let offsets: Vec<u64> = Vec.with_capacity(10u64)
+    offsets.push(0u64) // obj 0
+
+    // Obj 1: Catalog
+    offsets.push(out.len())
+    out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+
+    // Obj 2: Pages
+    offsets.push(out.len())
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
+
+    // Obj 3: Page
+    offsets.push(out.len())
+    out.push_str("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_f(mut out, page_w); out.push_byte(' '); pdf_f(mut out, page_h)
+    out.push_str("] /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> /Contents 4 0 R >>\nendobj\n")
+
+    // Obj 4: Content stream
+    offsets.push(out.len())
+    out.push_str("4 0 obj\n<< /Length ")
+    out.push_u64(stream.len())
+    out.push_str(" >>\nstream\n")
+    out.push_bytes(stream.view_of())
+    out.push_str("endstream\nendobj\n")
+
+    // Obj 5..8: Standard PDF Type1 Fonts
+    offsets.push(out.len())
+    out.push_str("5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("8 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>\nendobj\n")
+
+    // Xref table
+    let xref_pos = out.len()
+    out.push_str("xref\n0 ")
+    out.push_u64(offsets.len())
+    out.push_str("\n0000000000 65535 f \n")
+    for idx in 1u64..offsets.len() {
+        push_xref_offset(mut out, offsets[idx])
+    }
+    out.push_str("trailer\n<< /Size ")
+    out.push_u64(offsets.len())
+    out.push_str(" /Root 1 0 R >>\nstartxref\n")
+    out.push_u64(xref_pos)
+    out.push_str("\n%%EOF\n")
+
+    std.bytes.Bytes.into_vec(move out)
+}
+
+priv fn push_xref_offset(mut out: std.bytes.Bytes, off: u64) {
+    let digits = [48u8; 10]
+    let v = off
+    let pos: u64 = 10u64
+    while pos > 0u64 {
+        pos -= 1u64
+        digits[pos] = (48u64 + (v % 10u64)).to_u8()
+        v = v / 10u64
+    }
+    out.push_bytes(digits)
+    out.push_str(" 00000 n \n")
+}

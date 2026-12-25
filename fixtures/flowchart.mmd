@@ -1,0 +1,11 @@
+flowchart LR
+    Client([Browser / CLI]) -->|HTTPS| Edge[CDN Edge]
+    Edge --> Gateway{API Gateway}
+    Gateway -->|Auth OK| ServiceA[Order Service]
+    Gateway -->|401| Reject([Unauthorized])
+    subgraph Storage[Data Layer]
+        ServiceA --> DB[(PostgreSQL)]
+        ServiceA --> Cache[(Redis Cache)]
+    end
+    ServiceA -.->|Async Event| Queue[[Kafka Topic]]
+    Queue --> Worker[Billing Worker]

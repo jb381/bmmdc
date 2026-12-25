@@ -1,0 +1,146 @@
+/// High-level SVG 1.1 renderer wrapping `pkg/mermaid` with custom dimensions,
+/// background color, CSS injection (`-C`), SVG ID (`-I`), and bare mode.
+namespace bmmdc
+
+pub struct RenderParams {
+    pub style: mermaid.Style
+    pub bg_rgba: color.Rgba
+    pub bg_transparent: bool = false
+    pub width: Option<u32> = .None
+    pub height: Option<u32> = .None
+    pub scale: f32 = 1.0f32
+    pub pdf_fit: bool = false
+    pub css: Option<str> = .None
+    pub svg_id: Option<str> = .None
+    pub bare: bool = false
+}
+
+pub fn clamp_dim(v: f32) -> f32 {
+    if !std.f32.is_finite(v) || v < 1.0f32 { 1.0f32 }
+    else if v > 16384.0f32 { 16384.0f32 }
+    else { v }
+}
+
+pub fn compute_output_dims(
+    scene_w: f32,
+    scene_h: f32,
+    req_w: Option<u32>,
+    req_h: Option<u32>,
+    scale: f32,
+) -> (f32, f32) {
+    let sw = clamp_dim(scene_w)
+    let sh = clamp_dim(scene_h)
+    let s = if std.f32.is_finite(scale) && scale > 0.0f32 { scale } else { 1.0f32 }
+    match (req_w, req_h) {
+        (.Some(w), .Some(h)) => (clamp_dim(w.to_f32() * s), clamp_dim(h.to_f32() * s)),
+        (.Some(w), .None) => {
+            let wf = w.to_f32() * s
+            let hf = wf * (sh / sw)
+            (clamp_dim(wf), clamp_dim(hf))
+        },
+        (.None, .Some(h)) => {
+            let hf = h.to_f32() * s
+            let wf = hf * (sw / sh)
+            (clamp_dim(wf), clamp_dim(hf))
+        },
+        (.None, .None) => (clamp_dim(sw * s), clamp_dim(sh * s)),
+    }
+}
+
+priv fn push_f32_trim(mut out: std.bytes.Bytes, v: f32) {
+    let buf: str = ""
+    std.text.push_f64_trimmed(mut buf, v.to_f64(), 2u8)
+    out.push_str(buf)
+}
+
+/// Strips the outer `<svg ...>\n` and trailing `</svg>\n` from `mermaid.to_svg_bare`.
+pub fn strip_svg_outer(bare_svg: str) -> str {
+    let start: u64 = try {
+        let gt = bare_svg.find(">")?
+        let next = gt + 1u64
+        if next < bare_svg.len() && bare_svg.byte(next) == '\n' { next + 1u64 } else { next }
+    } catch {
+        std.NotFound { .. } => 0u64,
+    }
+    let end: u64 = try {
+        bare_svg.find("</svg>")?
+    } catch {
+        std.NotFound { .. } => bare_svg.len(),
+    }
+    if end <= start { "" } else { bare_svg[start..end].clone() }
+}
+
+/// Renders a laid-out `mermaid.Scene` to standalone (or bare) SVG 1.1 with all `mmdc` options.
+pub fn render_scene_svg(scene: mermaid.Scene, params: RenderParams) -> str {
+    let vw = clamp_dim(scene.width)
+    let vh = clamp_dim(scene.height)
+    let (out_w, out_h) = compute_output_dims(vw, vh, params.width, params.height, params.scale)
+    let inner = strip_svg_outer(mermaid.to_svg_bare(scene, params.style))
+
+    let out = std.bytes.Bytes.with_capacity(inner.len() + 512u64)
+    out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\"")
+    if params.svg_id is .Some(id_val) {
+        out.push_str(" id=\"")
+        xml.escape_text(mut out, id_val)
+        out.push_byte('"')
+    }
+    out.push_str(" width=\"")
+    push_f32_trim(mut out, out_w)
+    out.push_str("\" height=\"")
+    push_f32_trim(mut out, out_h)
+    out.push_str("\" viewBox=\"0 0 ")
+    push_f32_trim(mut out, vw)
+    out.push_byte(' ')
+    push_f32_trim(mut out, vh)
+    if params.bare {
+        out.push_str("\">\n")
+    } else {
+        out.push_str("\" role=\"img\">\n")
+    }
+
+    if !params.bare {
+        if scene.title is .Some(t) {
+            out.push_str("<title>")
+            xml.escape_text(mut out, t)
+            out.push_str("</title>\n")
+        }
+    }
+
+    if params.css is .Some(css_text) {
+        out.push_str("<style>\n")
+        out.push_str(css_text)
+        out.push_str("\n</style>\n")
+    }
+
+    if !params.bare && !params.bg_transparent {
+        out.push_str("<rect x=\"0\" y=\"0\" width=\"")
+        push_f32_trim(mut out, vw)
+        out.push_str("\" height=\"")
+        push_f32_trim(mut out, vh)
+        out.push_str("\" fill=\"")
+        push_hex_color(mut out, params.bg_rgba)
+        out.push_byte('"')
+        if params.bg_rgba.a < 0.996f32 {
+            out.push_str(" fill-opacity=\"")
+            push_f32_trim(mut out, params.bg_rgba.a)
+            out.push_byte('"')
+        }
+        if params.style.surface_border.a >= 0.004f32 {
+            out.push_str(" stroke=\"")
+            push_hex_color(mut out, params.style.surface_border)
+            out.push_str("\" stroke-width=\"1\"")
+        }
+        out.push_str("/>\n")
+    }
+
+    out.push_str(inner)
+    out.push_str("</svg>\n")
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// Parses, lays out, and renders Mermaid source to SVG 1.1.
+pub fn render_mermaid_to_svg(src: str, params: RenderParams) -> str fails { mermaid.Error } {
+    let diag = mermaid.parse_with_limits(src, params.style.limits)?
+    let scene = mermaid.layout(diag, params.style)?
+    render_scene_svg(scene, params)
+}

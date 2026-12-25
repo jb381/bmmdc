@@ -1,0 +1,14 @@
+flowchart TD
+    Commit([Git Push]) --> CI{CI Docs Job}
+    subgraph OldWay[mermaid-cli / mmdc]
+        CI -->|350 MB install| Node[Boot Node.js]
+        Node --> Pupp[Launch Headless Chrome]
+        Pupp --> DOM[DOM Layout + Screenshot]
+        DOM --> Slow([2,100 ms / diagram])
+    end
+    subgraph NewWay[bmmdc in Pure Blood]
+        CI -->|2.2 MB binary| Parse[Parse Mermaid]
+        Parse --> Layout[Sugiyama Layout]
+        Layout --> Emit[SVG / SIMD PNG / PDF]
+        Emit --> Fast([~3 ms / diagram])
+    end

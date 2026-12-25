@@ -1,0 +1,564 @@
+/// High-level execution engine: single-file, stdin/stdout, Markdown rewriting,
+/// `--check` validation, and parallel directory batch rendering via `std.tasks`.
+namespace bmmdc
+
+pub struct RenderFailure {
+    pub path: str
+    pub message: str
+}
+
+pub enum RenderOutcome {
+    Ok { bytes: Vec<u8> }
+    Err { message: str }
+}
+
+pub fn format_mermaid_error(e: mermaid.Error) -> str {
+    match e {
+        .Empty => "empty Mermaid diagram",
+        .UnsupportedDiagram { header, line, col } => "line $line:$col: unsupported diagram type '$header'",
+        .Syntax { line, col, message } => "line $line:$col: $message",
+        .LimitExceeded { kind, limit, line, col } => "line $line:$col: limit exceeded ($kind > $limit)",
+    }
+}
+
+/// Renders one Mermaid source string into bytes of the requested format (`Svg`, `Png`, `Pdf`).
+pub fn render_source(src: str, fmt: OutputFormat, params: RenderParams) -> RenderOutcome {
+    let diag = try { mermaid.parse_with_limits(src, params.style.limits)? } catch {
+        e => return .Err { message: format_mermaid_error(e) },
+    }
+    let scene = try { mermaid.layout(diag, params.style)? } catch {
+        e => return .Err { message: format_mermaid_error(e) },
+    }
+    match fmt {
+        .Svg | .Auto => {
+            let text = render_scene_svg(scene, params)
+            .Ok { bytes: std.bytes.of_str(text) }
+        },
+        .Png => {
+            try {
+                let png = render_scene_png(scene, params)?
+                .Ok { bytes: move png }
+            } catch {
+                PngError { message } => .Err { message },
+            }
+        },
+        .Pdf => {
+            let pdf = render_scene_pdf(scene, params)
+            .Ok { bytes: move pdf }
+        },
+    }
+}
+
+/// Validates Mermaid source syntax and layout without producing output bytes.
+pub fn check_source(src: str, style: mermaid.Style) -> Option<str> {
+    let diag = try { mermaid.parse_with_limits(src, style.limits)? } catch {
+        e => return .Some(format_mermaid_error(e)),
+    }
+    try {
+        let _ = mermaid.layout(diag, style)?
+        .None
+    } catch {
+        e => .Some(format_mermaid_error(e)),
+    }
+}
+
+priv fn ensure_parent_dir(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = try { std.path.parent(path)? } catch {
+        std.NotFound { .. } => return,
+    }
+    if !parent.is_empty() && parent != "." {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+}
+
+priv fn strip_extension(path: str) -> str {
+    let last_dot: Option<u64> = .None
+    let last_sep: u64 = 0u64
+    for i in 0u64..path.len() {
+        let b = path.byte(i)
+        if b == '/' || b == '\\' {
+            last_sep = i + 1u64
+            last_dot = .None
+        } else if b == '.' && i > last_sep {
+            last_dot = .Some(i)
+        }
+    }
+    match last_dot {
+        .Some(dot) => path[0u64..dot].clone(),
+        .None => path.clone(),
+    }
+}
+
+priv fn path_basename(path: str) -> str {
+    let last_sep: u64 = 0u64
+    for i in 0u64..path.len() {
+        let b = path.byte(i)
+        if b == '/' || b == '\\' {
+            last_sep = i + 1u64
+        }
+    }
+    path[last_sep..path.len()].clone()
+}
+
+priv fn default_output_for_input(input_path: str, fmt: OutputFormat) -> str {
+    let ext = format_extension(fmt)
+    if is_markdown_path(input_path) {
+        "${strip_extension(input_path)}.out.md"
+    } else {
+        "${input_path}.${ext}"
+    }
+}
+
+priv fn resolve_format(explicit: OutputFormat, out_path: Option<str>) -> OutputFormat {
+    if explicit != .Auto { return explicit }
+    if out_path is .Some(p) {
+        if detect_format_from_path(p) is .Some(f) { return f }
+    }
+    .Svg
+}
+
+priv fn is_directory(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let st = std.sys.Fs.stat(path)?
+        st.kind == .Dir
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn collect_mermaid_files(root: str, rel: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+    let entries = std.sys.Fs.list(dir)?
+    for i in 0u64..entries.len() {
+        let entry = entries[i]
+        if entry.name.starts_with(".") { continue }
+        let child_rel = if rel.is_empty() { entry.name.clone() } else { std.path.join(rel, entry.name) }
+        if entry.kind == .Dir {
+            collect_mermaid_files(root, child_rel, mut out)?
+        } else if entry.kind == .File && is_mermaid_path(entry.name) {
+            out.push(move child_rel)
+        }
+    }
+}
+
+priv fn read_stdin_text() -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let buf = std.bytes.Bytes.new()
+    while true {
+        let n = std.sys.Stdio.read_in(mut buf)?
+        if n == 0u64 { break }
+    }
+    buf.to_str()?
+}
+
+/// Top-level CLI runner returning a POSIX exit code (`0` = success, `1` = error).
+pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    let opts = try { parse_args(args)? } catch {
+        CliError { message } => {
+            std.sys.Stdio.eprintln("error: $message")
+            return 1u8
+        },
+    }
+
+    if opts.show_help {
+        return write_stdout_bytes(std.bytes.of_str(help_text()).view_of())
+    }
+    if opts.show_version {
+        return write_stdout_bytes(std.bytes.of_str("${VERSION}\n").view_of())
+    }
+
+    let config_json: Option<str> = match opts.config_file {
+        .Some(path) => {
+            let txt = try { std.sys.Fs.read_text(path)? } catch {
+                std.sys.IoError { path: p, kind } => {
+                    std.sys.Stdio.eprintln("error: cannot read config file '$p': $kind")
+                    return 1u8
+                },
+                std.Malformed { .. } => {
+                    std.sys.Stdio.eprintln("error: config file '$path' is not valid UTF-8")
+                    return 1u8
+                },
+            }
+            .Some(move txt)
+        },
+        .None => .None,
+    }
+
+    let css_text: Option<str> = match opts.css_file {
+        .Some(path) => {
+            let txt = try { std.sys.Fs.read_text(path)? } catch {
+                std.sys.IoError { path: p, kind } => {
+                    std.sys.Stdio.eprintln("error: cannot read CSS file '$p': $kind")
+                    return 1u8
+                },
+                std.Malformed { .. } => {
+                    std.sys.Stdio.eprintln("error: CSS file '$path' is not valid UTF-8")
+                    return 1u8
+                },
+            }
+            .Some(move txt)
+        },
+        .None => .None,
+    }
+
+    let built = try {
+        build_style(opts.theme, config_json, opts.background, opts.width)?
+    } catch {
+        ConfigError { message } => {
+            std.sys.Stdio.eprintln("error: $message")
+            return 1u8
+        },
+    }
+
+    let params = RenderParams {
+        style: built.style,
+        bg_rgba: built.bg_rgba,
+        bg_transparent: built.bg_transparent,
+        width: opts.width,
+        height: opts.height,
+        scale: opts.scale,
+        pdf_fit: opts.pdf_fit,
+        css: css_text,
+        svg_id: opts.svg_id.clone(),
+        bare: opts.bare,
+    }
+
+    // Dispatch: stdin vs directory vs markdown vs single mermaid file
+    match opts.input {
+        .None => run_stdin(opts, params),
+        .Some(in_path) => {
+            if in_path == "-" {
+                run_stdin(opts, params)
+            } else if is_directory(in_path) {
+                run_directory(in_path, opts, params)
+            } else if is_markdown_path(in_path) {
+                run_markdown(in_path, opts, params)
+            } else {
+                run_single_file(in_path, opts, params)
+            }
+        },
+    }
+}
+
+priv fn run_stdin(opts: Options, params: RenderParams) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let src = try { read_stdin_text()? } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("error: failed reading stdin: $kind")
+            return 1u8
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("error: stdin is not valid UTF-8")
+            return 1u8
+        },
+    }
+
+    if opts.check_only {
+        if check_source(src, params.style) is .Some(msg) {
+            std.sys.Stdio.eprintln("stdin: $msg")
+            return 1u8
+        }
+        return 0u8
+    }
+
+    let fmt = resolve_format(opts.output_format, opts.output)
+    match render_source(src, fmt, params) {
+        .Err { message } => {
+            std.sys.Stdio.eprintln("error: $message")
+            1u8
+        },
+        .Ok { bytes } => {
+            match opts.output {
+                .None => write_stdout_bytes(bytes.view_of()),
+                .Some(out_path) => {
+                    if out_path == "-" {
+                        write_stdout_bytes(bytes.view_of())
+                    } else {
+                        write_output_file(out_path, bytes, opts.quiet)
+                    }
+                },
+            }
+        },
+    }
+}
+
+priv fn run_single_file(in_path: str, opts: Options, params: RenderParams) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let src = try { std.sys.Fs.read_text(in_path)? } catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("error: cannot read '$path': $kind")
+            return 1u8
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("error: '$in_path' is not valid UTF-8")
+            return 1u8
+        },
+    }
+
+    if opts.check_only {
+        if check_source(src, params.style) is .Some(msg) {
+            std.sys.Stdio.eprintln("$in_path: $msg")
+            return 1u8
+        }
+        if !opts.quiet {
+            std.sys.Stdio.eprintln("ok: $in_path")
+        }
+        return 0u8
+    }
+
+    let out_path = match opts.output {
+        .Some(p) => p.clone(),
+        .None => default_output_for_input(in_path, resolve_format(opts.output_format, .None)),
+    }
+    let fmt = resolve_format(opts.output_format, .Some(out_path.clone()))
+
+    match render_source(src, fmt, params) {
+        .Err { message } => {
+            std.sys.Stdio.eprintln("error: $in_path: $message")
+            1u8
+        },
+        .Ok { bytes } => {
+            if out_path == "-" {
+                write_stdout_bytes(bytes.view_of())
+            } else {
+                write_output_file(out_path, bytes, opts.quiet)
+            }
+        },
+    }
+}
+
+priv fn run_markdown(in_path: str, opts: Options, params: RenderParams) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    let md_text = try { std.sys.Fs.read_text(in_path)? } catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("error: cannot read '$path': $kind")
+            return 1u8
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("error: '$in_path' is not valid UTF-8")
+            return 1u8
+        },
+    }
+
+    let extract = extract_markdown_mermaid(md_text)
+    if extract.blocks.is_empty() {
+        if !opts.quiet {
+            std.sys.Stdio.eprintln("No mermaid charts found in $in_path")
+        }
+        if !opts.check_only {
+            if opts.output is .Some(out_md) {
+                if out_md != "-" {
+                    let _ = write_output_file(out_md, std.bytes.of_str(md_text), true)
+                }
+            }
+        }
+        return 0u8
+    }
+
+    if opts.check_only {
+        let failed: u64 = 0u64
+        for i in 0u64..extract.blocks.len() {
+            let blk = extract.blocks[i]
+            if check_source(blk.source, params.style) is .Some(msg) {
+                std.sys.Stdio.eprintln("$in_path:${blk.start_line}: block #${blk.index}: $msg")
+                failed += 1u64
+            }
+        }
+        if failed > 0u64 { return 1u8 }
+        if !opts.quiet {
+            std.sys.Stdio.eprintln("ok: $in_path (${extract.blocks.len()} diagrams)")
+        }
+        return 0u8
+    }
+
+    let fmt = if opts.output_format != .Auto { opts.output_format } else { OutputFormat.Svg }
+    let ext = format_extension(fmt)
+    let out_md = match opts.output {
+        .Some(p) => p,
+        .None => default_output_for_input(in_path, fmt),
+    }
+
+    let out_md_dir = try { std.path.parent(out_md)? } catch { std.NotFound { .. } => "." }
+    let base_stem = strip_extension(path_basename(out_md))
+    let art_dir = match opts.artefacts {
+        .Some(d) => d,
+        .None => out_md_dir.clone(),
+    }
+
+    let sources: Vec<str> = Vec.with_capacity(extract.blocks.len())
+    for i in 0u64..extract.blocks.len() {
+        sources.push(extract.blocks[i].source.clone())
+    }
+
+    // Render all extracted diagrams in parallel across CPU cores!
+    let outcomes = std.tasks.par_map(sources.view_of(), { s: str => render_source(s, fmt, params) })
+
+    let image_refs: Vec<str> = Vec.with_capacity(outcomes.len())
+    for i in 0u64..outcomes.len() {
+        let blk = extract.blocks[i]
+        match outcomes[i] {
+            .Err { message } => {
+                std.sys.Stdio.eprintln("error: $in_path:${blk.start_line}: block #${blk.index}: $message")
+                return 1u8
+            },
+            .Ok { bytes } => {
+                let file_name = "${base_stem}-${blk.index}.${ext}"
+                let img_path = if art_dir.is_empty() || art_dir == "." {
+                    file_name.clone()
+                } else {
+                    std.path.join(art_dir, file_name)
+                }
+                let rc = write_output_file(img_path, bytes, true)
+                if rc != 0u8 { return rc }
+                let rel_ref = match opts.artefacts {
+                    .Some(_) => "./${img_path}",
+                    .None => "./${file_name}",
+                }
+                image_refs.push(move rel_ref)
+            },
+        }
+    }
+
+    let rewritten = rewrite_markdown_with_images(extract, image_refs.view_of())
+    let rc = if out_md == "-" {
+        write_stdout_bytes(std.bytes.of_str(rewritten).view_of())
+    } else {
+        write_output_file(out_md, std.bytes.of_str(rewritten), true)
+    }
+    if rc == 0u8 && !opts.quiet {
+        std.sys.Stdio.eprintln("Rendered ${image_refs.len()} diagrams from $in_path -> $out_md")
+    }
+    rc
+}
+
+priv struct BatchJob {
+    priv rel_path: str
+    priv src: str
+}
+
+priv struct BatchResult {
+    priv rel_path: str
+    priv outcome: RenderOutcome
+}
+
+priv fn run_directory(in_dir: str, opts: Options, params: RenderParams) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    let rel_files: Vec<str> = []
+    try {
+        collect_mermaid_files(in_dir, "", mut rel_files)?
+    } catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("error: cannot scan '$path': $kind")
+            return 1u8
+        },
+    }
+    rel_files.sort()
+
+    if rel_files.is_empty() {
+        if !opts.quiet {
+            std.sys.Stdio.eprintln("No .mmd/.mermaid files found in $in_dir")
+        }
+        return 0u8
+    }
+
+    let jobs: Vec<BatchJob> = Vec.with_capacity(rel_files.len())
+    for i in 0u64..rel_files.len() {
+        let rel = rel_files[i]
+        let full = std.path.join(in_dir, rel)
+        let txt = try { std.sys.Fs.read_text(full)? } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("error: cannot read '$path': $kind")
+                return 1u8
+            },
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("error: '$full' is not valid UTF-8")
+                return 1u8
+            },
+        }
+        jobs.push(BatchJob { rel_path: rel.clone(), src: move txt })
+    }
+
+    if opts.check_only {
+        let results = std.tasks.par_map(jobs.view_of(), { job: BatchJob =>
+            match check_source(job.src, params.style) {
+                .None => BatchResult { rel_path: job.rel_path.clone(), outcome: .Ok { bytes: [] } },
+                .Some(msg) => BatchResult { rel_path: job.rel_path.clone(), outcome: .Err { message: msg } },
+            }
+        })
+        let failed: u64 = 0u64
+        for i in 0u64..results.len() {
+            match results[i].outcome {
+                .Err { message } => {
+                    std.sys.Stdio.eprintln("${results[i].rel_path}: $message")
+                    failed += 1u64
+                },
+                .Ok { .. } => (),
+            }
+        }
+        if failed > 0u64 { return 1u8 }
+        if !opts.quiet {
+            std.sys.Stdio.eprintln("ok: ${results.len()} diagrams valid in $in_dir")
+        }
+        return 0u8
+    }
+
+    let fmt = if opts.output_format != .Auto { opts.output_format } else { OutputFormat.Svg }
+    let ext = format_extension(fmt)
+    let out_dir = match opts.output {
+        .Some(d) => d,
+        .None => in_dir.clone(),
+    }
+
+    let results = std.tasks.par_map(jobs.view_of(), { job: BatchJob =>
+        BatchResult {
+            rel_path: job.rel_path.clone(),
+            outcome: render_source(job.src, fmt, params),
+        }
+    })
+
+    let ok_count: u64 = 0u64
+    let err_count: u64 = 0u64
+    for i in 0u64..results.len() {
+        let rel = results[i].rel_path
+        match results[i].outcome {
+            .Err { message } => {
+                std.sys.Stdio.eprintln("error: $rel: $message")
+                err_count += 1u64
+            },
+            .Ok { bytes } => {
+                let out_rel = "${strip_extension(rel)}.${ext}"
+                let dest = std.path.join(out_dir, out_rel)
+                let rc = write_output_file(dest, bytes, true)
+                if rc != 0u8 { err_count += 1u64 } else { ok_count += 1u64 }
+            },
+        }
+    }
+
+    if !opts.quiet {
+        std.sys.Stdio.eprintln("Rendered $ok_count diagrams ($ext) -> $out_dir")
+    }
+    if err_count > 0u64 { 1u8 } else { 0u8 }
+}
+
+priv fn write_stdout_bytes(bytes: [u8]) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(bytes)?
+        0u8
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("error: failed writing stdout: $kind")
+            1u8
+        },
+    }
+}
+
+priv fn write_output_file(path: str, bytes: Vec<u8>, quiet: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        ensure_parent_dir(path)?
+        std.sys.Fs.write(path, bytes)?
+        if !quiet {
+            std.sys.Stdio.eprintln("Wrote $path")
+        }
+        0u8
+    } catch {
+        std.sys.IoError { path: p, kind } => {
+            std.sys.Stdio.eprintln("error: cannot write '$p': $kind")
+            1u8
+        },
+    }
+}

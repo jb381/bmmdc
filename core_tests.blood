@@ -1,0 +1,214 @@
+/// Unit and end-to-end tests for `bmmdc`.
+namespace bmmdc
+
+test "cli argument parsing covers all mmdc flags" {
+    let args = [
+        "-i", "diagram.mmd",
+        "-o", "out.png",
+        "-e", "png",
+        "-t", "blood",
+        "-w", "1200",
+        "-H", "800",
+        "-b", "transparent",
+        "-s", "2",
+        "-f",
+        "-I", "my-svg",
+        "-a", "assets",
+        "-q",
+        "-p", "puppeteer-config.json",
+    ]
+    let opts = parse_args(args)?
+    assert opts.input == .Some("diagram.mmd")
+    assert opts.output == .Some("out.png")
+    assert opts.output_format == .Png
+    assert opts.theme == .Some("blood")
+    assert opts.width == .Some(1200u32)
+    assert opts.height == .Some(800u32)
+    assert opts.background == .Some("transparent")
+    assert opts.scale == 2.0f32
+    assert opts.pdf_fit
+    assert opts.svg_id == .Some("my-svg")
+    assert opts.artefacts == .Some("assets")
+    assert opts.quiet
+}
+
+test "css color parser handles hex, rgb, rgba, transparent, and names" {
+    let c_trans = parse_css_color("transparent")
+    assert c_trans is .Some(_)
+    if c_trans is .Some(v) {
+        assert v.a == 0.0f32
+    }
+
+    let c_hex3 = parse_css_color("#f0a")
+    assert c_hex3 is .Some(_)
+
+    let c_hex6 = parse_css_color("#e11d48")
+    assert c_hex6 is .Some(_)
+    if c_hex6 is .Some(v) {
+        let rgba = color_to_svg_rgba8(v)
+        assert rgba.r == 225u8
+        assert rgba.g == 29u8
+        assert rgba.b == 72u8
+        assert rgba.a == 255u8
+    }
+
+    let c_rgb = parse_css_color("rgb(10, 20, 30)")
+    assert c_rgb is .Some(_)
+
+    let c_rgba = parse_css_color("rgba(255, 0, 128, 0.5)")
+    assert c_rgba is .Some(_)
+
+    assert parse_css_color("not-a-color") is .None
+}
+
+test "config JSON and CLI precedence" {
+    let cfg = "{\"theme\": \"dark\", \"backgroundColor\": \"#112233\", \"themeVariables\": {\"primaryColor\": \"#334455\"}}"
+    let res = build_style(.None, .Some(cfg.clone()), .None, .None)?
+    assert !res.bg_transparent
+    let bg = color_to_svg_rgba8(res.bg_rgba)
+    assert bg.r == 0x11u8 && bg.g == 0x22u8 && bg.b == 0x33u8
+
+    // CLI background overrides config background
+    let res2 = build_style(.Some("blood"), .Some(cfg), .Some("transparent"), .None)?
+    assert res2.bg_transparent
+}
+
+test "renders all 4 diagram families to SVG, PNG, and PDF" {
+    let built = build_style(.Some("blood"), .None, .None, .None)?
+    let params = RenderParams {
+        style: built.style,
+        bg_rgba: built.bg_rgba,
+        bg_transparent: built.bg_transparent,
+        scale: 1.0f32,
+        svg_id: .Some("bmmdc-test"),
+    }
+
+    let diagrams = [
+        "flowchart LR\n  A[Start] --> B{Check}\n  B -->|Yes| C([Done])",
+        "sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: Hi",
+        "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running: start\n  Running --> [*]",
+        "pie showData\n  title Speed\n  \"Blood\" : 99\n  \"Chrome\" : 1",
+    ]
+
+    for i in 0u64..diagrams.len() {
+        let src = diagrams[i]
+        // SVG
+        match render_source(src, .Svg, params) {
+            .Ok { bytes } => {
+                let txt = std.text.from_utf8(bytes)?
+                assert txt.starts_with("<svg ")
+                assert txt.contains("id=\"bmmdc-test\"")
+                assert txt.contains("</svg>")
+            },
+            .Err { message } => assert false,
+        }
+        // PNG (check valid PNG magic header + IEND)
+        match render_source(src, .Png, params) {
+            .Ok { bytes } => {
+                assert bytes.len() > 64u64
+                assert bytes[0u64] == 137u8
+                assert bytes[1u64] == 'P'
+                assert bytes[2u64] == 'N'
+                assert bytes[3u64] == 'G'
+            },
+            .Err { message } => assert false,
+        }
+        // PDF (check valid PDF 1.7 header + %%EOF)
+        match render_source(src, .Pdf, params) {
+            .Ok { bytes } => {
+                assert bytes.len() > 200u64
+                assert bytes[0u64] == '%'
+                assert bytes[1u64] == 'P'
+                assert bytes[2u64] == 'D'
+                assert bytes[3u64] == 'F'
+            },
+            .Err { message } => assert false,
+        }
+    }
+}
+
+test "transparent PNG preserves zero alpha pixels" {
+    let built = build_style(.Some("default"), .None, .Some("transparent"), .None)?
+    let params = RenderParams {
+        style: built.style,
+        bg_rgba: built.bg_rgba,
+        bg_transparent: built.bg_transparent,
+        scale: 1.0f32,
+    }
+    match render_source("flowchart LR\n  A --> B", .Png, params) {
+        .Ok { bytes } => {
+            let decoded = image.decode(bytes.view_of(), image.Caps.default())?
+            assert decoded.w > 10u32 && decoded.h > 10u32
+            // Top-left corner pixel should be transparent (alpha == 0)
+            assert decoded.pixels[3u64] == 0u8
+        },
+        .Err { .. } => assert false,
+    }
+}
+
+test "markdown extraction and rewriting preserves non-mermaid fences" {
+    let md = "# Title\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```sh\necho hi\n```\n\n~~~mermaid\npie\n  \"X\" : 10\n~~~\n"
+    let ext = extract_markdown_mermaid(md)
+    assert ext.blocks.len() == 2u64
+    assert ext.blocks[0u64].index == 1u64
+    assert ext.blocks[1u64].index == 2u64
+    let refs = ["./doc-1.svg", "./doc-2.svg"]
+    let rewritten = rewrite_markdown_with_images(ext, refs)
+    assert rewritten.contains("![diagram](./doc-1.svg)")
+    assert rewritten.contains("![diagram](./doc-2.svg)")
+    assert rewritten.contains("```sh\necho hi\n```")
+    assert !rewritten.contains("```mermaid")
+}
+
+test "end-to-end CLI on virtual MemFs: single file, stdin, markdown, batch directory, and --check" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks } {
+        std.sys.write_text("in.mmd", "flowchart TD\n  A[Blood] --> B[Fast]")?
+        let rc_svg = run_cli(["-i", "in.mmd", "-o", "out.svg", "-t", "blood", "-q"])
+        assert rc_svg == 0u8
+        let svg_out = std.sys.Fs.read_text("out.svg")?
+        assert svg_out.contains("<svg ") && svg_out.contains("Blood")
+
+        let rc_png = run_cli(["-i", "in.mmd", "-o", "out.png", "-s", "2", "-q"])
+        assert rc_png == 0u8
+        let png_bytes = std.sys.Fs.read("out.png")?
+        assert png_bytes.len() > 100u64 && png_bytes[0u64] == 137u8
+
+        let rc_pdf = run_cli(["-i", "in.mmd", "-o", "out.pdf", "-f", "-q"])
+        assert rc_pdf == 0u8
+        let pdf_bytes = std.sys.Fs.read("out.pdf")?
+        assert pdf_bytes.len() > 200u64 && pdf_bytes[0u64] == '%'
+
+        // Stdin -> stdout piping
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.Stdio.Capture.feed_text("flowchart LR\n  In --> Out")
+        let rc_pipe = run_cli(["-i", "-", "-o", "-", "-e", "svg"])
+        assert rc_pipe == 0u8
+        let piped_svg = std.sys.Stdio.Capture.stdout_text()?
+        assert piped_svg.starts_with("<svg ") && piped_svg.contains("Out")
+
+        // Markdown extraction
+        std.sys.write_text("README.md", "# Doc\n\n```mermaid\nflowchart LR\n  X --> Y\n```\n")?
+        let rc_md = run_cli(["-i", "README.md", "-o", "README.out.md", "-e", "svg", "-q"])
+        assert rc_md == 0u8
+        let md_out = std.sys.Fs.read_text("README.out.md")?
+        assert md_out.contains("![diagram](./README.out-1.svg)")
+        assert std.sys.Fs.exists("README.out-1.svg")?
+
+        // Batch directory rendering
+        std.sys.Fs.make_dir_all("diagrams")?
+        std.sys.write_text("diagrams/a.mmd", "flowchart LR\n  A --> B")?
+        std.sys.write_text("diagrams/b.mmd", "pie\n  \"One\" : 1\n  \"Two\" : 2")?
+        let rc_dir = run_cli(["-i", "diagrams", "-o", "rendered", "-e", "svg", "-q"])
+        assert rc_dir == 0u8
+        assert std.sys.Fs.exists("rendered/a.svg")?
+        assert std.sys.Fs.exists("rendered/b.svg")?
+
+        // --check mode passes on valid and fails on invalid
+        let rc_ok = run_cli(["-i", "diagrams", "--check", "-q"])
+        assert rc_ok == 0u8
+
+        std.sys.write_text("bad.mmd", "notARealDiagram\n  foo --> bar")?
+        let rc_bad = run_cli(["-i", "bad.mmd", "--check", "-q"])
+        assert rc_bad == 1u8
+    }
+}

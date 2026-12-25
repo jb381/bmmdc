@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Building: Runner picked up
+    Building --> Testing: Build succeeded
+    Building --> Failed: Compile error
+    Testing --> Deploying: All tests pass
+    Testing --> Failed: Test failure
+    Deploying --> Live: Healthcheck OK
+    Deploying --> RolledBack: Canary alert
+    RolledBack --> [*]
+    Failed --> [*]
+    Live --> [*]

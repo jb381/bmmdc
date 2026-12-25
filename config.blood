@@ -1,0 +1,344 @@
+/// Theme palettes, CSS color parsing, and Mermaid JSON config loading.
+namespace bmmdc
+
+@derive(Copy, Eq, Show)
+pub enum Theme {
+    Default
+    Dark
+    Forest
+    Neutral
+    Base
+    Blood
+}
+
+pub fn parse_theme(name: str) -> Option<Theme> {
+    let lower = to_ascii_lower(name.trim())
+    if lower == "default" { .Some(.Default) }
+    else if lower == "dark" { .Some(.Dark) }
+    else if lower == "forest" { .Some(.Forest) }
+    else if lower == "neutral" { .Some(.Neutral) }
+    else if lower == "base" { .Some(.Base) }
+    else if lower == "blood" { .Some(.Blood) }
+    else { .None }
+}
+
+pub fn theme_style(theme: Theme) -> mermaid.Style {
+    match theme {
+        .Default => mermaid.Style {
+            text: color.from_rgba_u32(0x1f2328ff),
+            muted: color.from_rgba_u32(0x57606aff),
+            surface: color.from_rgba_u32(0xffffffff),
+            surface_border: color.from_rgba_u32(0xd8dee4ff),
+            node_fill: color.from_rgba_u32(0xececff_ff),
+            node_border: color.from_rgba_u32(0x9370dbff),
+            line: color.from_rgba_u32(0x333333ff),
+            cluster_fill: color.from_rgba_u32(0xffffde_cc),
+            cluster_border: color.from_rgba_u32(0xaaaa33ff),
+            label_bg: color.from_rgba_u32(0xe8e8e8e6),
+        },
+        .Dark => mermaid.Style.dark(),
+        .Forest => mermaid.Style {
+            text: color.from_rgba_u32(0x1b3a1bff),
+            muted: color.from_rgba_u32(0x3f623fff),
+            surface: color.from_rgba_u32(0xffffffff),
+            surface_border: color.from_rgba_u32(0xc5dcc5ff),
+            node_fill: color.from_rgba_u32(0xcde498ff),
+            node_border: color.from_rgba_u32(0x13540cff),
+            line: color.from_rgba_u32(0x2e5b27ff),
+            cluster_fill: color.from_rgba_u32(0xedf7e1cc),
+            cluster_border: color.from_rgba_u32(0x6eaa49ff),
+            label_bg: color.from_rgba_u32(0xf4faece6),
+        },
+        .Neutral => mermaid.Style {
+            text: color.from_rgba_u32(0x222222ff),
+            muted: color.from_rgba_u32(0x666666ff),
+            surface: color.from_rgba_u32(0xffffffff),
+            surface_border: color.from_rgba_u32(0xd4d4d4ff),
+            node_fill: color.from_rgba_u32(0xeeeeeeff),
+            node_border: color.from_rgba_u32(0x666666ff),
+            line: color.from_rgba_u32(0x444444ff),
+            cluster_fill: color.from_rgba_u32(0xf5f5f5cc),
+            cluster_border: color.from_rgba_u32(0x999999ff),
+            label_bg: color.from_rgba_u32(0xfafafae6),
+        },
+        .Base => mermaid.Style.light(),
+        .Blood => mermaid.Style {
+            text: color.from_rgba_u32(0xf6efefff),
+            muted: color.from_rgba_u32(0xb8a3a6ff),
+            surface: color.from_rgba_u32(0x0c090bff),
+            surface_border: color.from_rgba_u32(0x3a1820ff),
+            node_fill: color.from_rgba_u32(0x1c1115ff),
+            node_border: color.from_rgba_u32(0xe11d48ff),
+            line: color.from_rgba_u32(0xf43f5eff),
+            cluster_fill: color.from_rgba_u32(0x261217b0),
+            cluster_border: color.from_rgba_u32(0x9f1239ff),
+            label_bg: color.from_rgba_u32(0x160b0fe6),
+        },
+    }
+}
+
+pub fn to_ascii_lower(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+priv fn hex_nibble(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' { .Some(b - '0') }
+    else if b >= 'a' && b <= 'f' { .Some(b - 'a' + 10u8) }
+    else if b >= 'A' && b <= 'F' { .Some(b - 'A' + 10u8) }
+    else { .None }
+}
+
+priv fn parse_hex_byte(hi: u8, lo: u8) -> Option<u8> {
+    let .Some(h) = hex_nibble(hi) else { return .None }
+    let .Some(l) = hex_nibble(lo) else { return .None }
+    .Some((h << 4u8) | l)
+}
+
+priv fn rgba_from_u8(r: u8, g: u8, b: u8, a: u8) -> color.Rgba {
+    let bits: u32 = (r.to_u32() << 24u32) | (g.to_u32() << 16u32) | (b.to_u32() << 8u32) | a.to_u32()
+    color.from_rgba_u32(bits)
+}
+
+/// Parses CSS colors: `transparent`, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`,
+/// `rgb(r,g,b)`, `rgba(r,g,b,a)`, and common CSS named colors.
+pub fn parse_css_color(raw: str) -> Option<color.Rgba> {
+    let s = to_ascii_lower(raw.trim())
+    if s.is_empty() { return .None }
+    if s == "transparent" || s == "none" {
+        return .Some(color.Rgba.clear())
+    }
+    if s == "white" { return .Some(rgba_from_u8(255u8, 255u8, 255u8, 255u8)) }
+    if s == "black" { return .Some(rgba_from_u8(0u8, 0u8, 0u8, 255u8)) }
+    if s == "red" { return .Some(rgba_from_u8(255u8, 0u8, 0u8, 255u8)) }
+    if s == "green" { return .Some(rgba_from_u8(0u8, 128u8, 0u8, 255u8)) }
+    if s == "blue" { return .Some(rgba_from_u8(0u8, 0u8, 255u8, 255u8)) }
+    if s == "gray" || s == "grey" { return .Some(rgba_from_u8(128u8, 128u8, 128u8, 255u8)) }
+    if s == "silver" { return .Some(rgba_from_u8(192u8, 192u8, 192u8, 255u8)) }
+    if s == "lightgray" || s == "lightgrey" { return .Some(rgba_from_u8(211u8, 211u8, 211u8, 255u8)) }
+    if s == "whitesmoke" { return .Some(rgba_from_u8(245u8, 245u8, 245u8, 255u8)) }
+    if s == "ivory" { return .Some(rgba_from_u8(255u8, 255u8, 240u8, 255u8)) }
+    if s == "snow" { return .Some(rgba_from_u8(255u8, 250u8, 250u8, 255u8)) }
+    if s == "navy" { return .Some(rgba_from_u8(0u8, 0u8, 128u8, 255u8)) }
+    if s == "crimson" { return .Some(rgba_from_u8(220u8, 20u8, 60u8, 255u8)) }
+    if s == "slate" || s == "slategray" { return .Some(rgba_from_u8(112u8, 128u8, 144u8, 255u8)) }
+
+    if s.byte(0u64) == '#' {
+        let n = s.len()
+        if n == 4u64 {
+            let .Some(r) = hex_nibble(s.byte(1u64)) else { return .None }
+            let .Some(g) = hex_nibble(s.byte(2u64)) else { return .None }
+            let .Some(b) = hex_nibble(s.byte(3u64)) else { return .None }
+            return .Some(rgba_from_u8(r * 17u8, g * 17u8, b * 17u8, 255u8))
+        }
+        if n == 5u64 {
+            let .Some(r) = hex_nibble(s.byte(1u64)) else { return .None }
+            let .Some(g) = hex_nibble(s.byte(2u64)) else { return .None }
+            let .Some(b) = hex_nibble(s.byte(3u64)) else { return .None }
+            let .Some(a) = hex_nibble(s.byte(4u64)) else { return .None }
+            return .Some(rgba_from_u8(r * 17u8, g * 17u8, b * 17u8, a * 17u8))
+        }
+        if n == 7u64 {
+            let .Some(r) = parse_hex_byte(s.byte(1u64), s.byte(2u64)) else { return .None }
+            let .Some(g) = parse_hex_byte(s.byte(3u64), s.byte(4u64)) else { return .None }
+            let .Some(b) = parse_hex_byte(s.byte(5u64), s.byte(6u64)) else { return .None }
+            return .Some(rgba_from_u8(r, g, b, 255u8))
+        }
+        if n == 9u64 {
+            let .Some(r) = parse_hex_byte(s.byte(1u64), s.byte(2u64)) else { return .None }
+            let .Some(g) = parse_hex_byte(s.byte(3u64), s.byte(4u64)) else { return .None }
+            let .Some(b) = parse_hex_byte(s.byte(5u64), s.byte(6u64)) else { return .None }
+            let .Some(a) = parse_hex_byte(s.byte(7u64), s.byte(8u64)) else { return .None }
+            return .Some(rgba_from_u8(r, g, b, a))
+        }
+        return .None
+    }
+
+    if s.starts_with("rgb(") && s.ends_with(")") {
+        let inner = s[4u64..s.len() - 1u64].clone()
+        let parts = inner.split(",")
+        if parts.len() != 3u64 { return .None }
+        let r = parse_u8_clamped(parts[0u64].trim())?
+        let g = parse_u8_clamped(parts[1u64].trim())?
+        let b = parse_u8_clamped(parts[2u64].trim())?
+        return .Some(rgba_from_u8(r, g, b, 255u8))
+    }
+    if s.starts_with("rgba(") && s.ends_with(")") {
+        let inner = s[5u64..s.len() - 1u64].clone()
+        let parts = inner.split(",")
+        if parts.len() != 4u64 { return .None }
+        let r = parse_u8_clamped(parts[0u64].trim())?
+        let g = parse_u8_clamped(parts[1u64].trim())?
+        let b = parse_u8_clamped(parts[2u64].trim())?
+        let af = try { std.num.parse_f64(parts[3u64].trim())? } catch { std.Malformed { .. } => return .None }
+        let a_clamped = std.num.clamp(af, 0.0, 1.0)
+        let a = (a_clamped * 255.0 + 0.5).to_u8()
+        return .Some(rgba_from_u8(r, g, b, a))
+    }
+
+    .None
+}
+
+priv fn parse_u8_clamped(s: str) -> Option<u8> {
+    let v = try { std.num.parse_i64(s)? } catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    .Some(std.num.clamp(v, 0i64, 255i64).to_u8())
+}
+
+pub fn color_to_svg_rgba8(c: color.Rgba) -> svg.Rgba8 {
+    let r = color.to_srgb_u8(c.r)
+    let g = color.to_srgb_u8(c.g)
+    let b = color.to_srgb_u8(c.b)
+    let a_f = std.f32.clamp(if std.f32.is_finite(c.a) { c.a } else { 1.0f32 }, 0.0f32, 1.0f32)
+    let a = (a_f * 255.0f32 + 0.5f32).to_u8()
+    svg.Rgba8 { r, g, b, a }
+}
+
+pub fn push_hex_color(mut out: std.bytes.Bytes, c: color.Rgba) {
+    let r = color.to_srgb_u8(c.r).to_u64()
+    let g = color.to_srgb_u8(c.g).to_u64()
+    let b = color.to_srgb_u8(c.b).to_u64()
+    out.push_byte('#')
+    out.push_byte(std.enc.hex_digit_lower((r >> 4u64) & 15u64))
+    out.push_byte(std.enc.hex_digit_lower(r & 15u64))
+    out.push_byte(std.enc.hex_digit_lower((g >> 4u64) & 15u64))
+    out.push_byte(std.enc.hex_digit_lower(g & 15u64))
+    out.push_byte(std.enc.hex_digit_lower((b >> 4u64) & 15u64))
+    out.push_byte(std.enc.hex_digit_lower(b & 15u64))
+}
+
+pub struct StyleBuildResult {
+    pub style: mermaid.Style
+    pub bg_rgba: color.Rgba
+    pub bg_transparent: bool
+}
+
+/// Builds a `mermaid.Style` from CLI theme, optional JSON config file contents,
+/// optional CLI background override, and optional max width.
+pub fn build_style(
+    cli_theme: Option<str>,
+    config_json: Option<str>,
+    cli_background: Option<str>,
+    max_width_override: Option<u32>,
+) -> StyleBuildResult fails { ConfigError } {
+    let theme = Theme.Default
+    let config_bg: Option<str> = .None
+
+    // Apply JSON config file first (CLI flags take precedence).
+    if config_json is .Some(raw) {
+        let cur = std.json.Cursor.new(raw)
+        try {
+            let _ = cur.kind()?
+        } catch {
+            std.json.Bad { .. } => fail ConfigError { message: "invalid JSON in config file" }
+        }
+        // Read known Mermaid config fields.
+        if opt_json_str(cur, "theme") is .Some(t_name) {
+            if parse_theme(t_name) is .Some(parsed) {
+                theme = parsed
+            }
+        }
+        if opt_json_str(cur, "backgroundColor") is .Some(bg_s) {
+            config_bg = .Some(bg_s)
+        }
+    }
+
+    if cli_theme is .Some(t_name) {
+        let .Some(parsed) = parse_theme(t_name) else {
+            fail ConfigError { message: "unknown theme '$t_name' (expected: default, dark, forest, neutral, base, blood)" }
+        }
+        theme = parsed
+    }
+
+    let style = theme_style(theme)
+
+    // Apply themeVariables from config JSON if present.
+    if config_json is .Some(raw) {
+        let cur = std.json.Cursor.new(raw)
+        if opt_json_field(cur, "themeVariables") is .Some(tv) {
+            if opt_json_str(tv, "primaryColor") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) { style.node_fill = rgba }
+            }
+            if opt_json_str(tv, "primaryBorderColor") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) { style.node_border = rgba }
+            }
+            if opt_json_str(tv, "primaryTextColor") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) { style.text = rgba }
+            }
+            if opt_json_str(tv, "lineColor") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) { style.line = rgba }
+            }
+            if opt_json_str(tv, "background") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) { style.surface = rgba }
+            }
+            if opt_json_str(tv, "clusterBkg") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) { style.cluster_fill = rgba }
+            }
+            if opt_json_str(tv, "clusterBorder") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) { style.cluster_border = rgba }
+            }
+        }
+    }
+
+    // Disable auto-turn when caller explicitly specifies wide layout or default CLI rendering.
+    style.auto_turn = false
+    if max_width_override is .Some(w) {
+        style.max_width = w.to_f32()
+    } else {
+        style.max_width = 0.0f32
+    }
+
+    // Apply background override (CLI > config > theme default).
+    let bg_transparent = false
+    let chosen_bg: Option<str> = if cli_background is .Some(b) { .Some(b.clone()) } else { config_bg }
+    if chosen_bg is .Some(bg_str) {
+        let .Some(rgba) = parse_css_color(bg_str) else {
+            fail ConfigError { message: "invalid background color '$bg_str'" }
+        }
+        style.surface = rgba
+        if rgba.a < 0.004f32 {
+            bg_transparent = true
+            style.surface_border = color.Rgba.clear()
+        }
+    }
+
+    let bg_rgba = style.surface
+    StyleBuildResult {
+        style,
+        bg_rgba,
+        bg_transparent,
+    }
+}
+
+pub struct ConfigError {
+    pub message: str
+}
+
+priv fn opt_json_field(cur: std.json.Cursor, key: str) -> Option<std.json.Cursor> {
+    try {
+        let f = cur.field(key)?
+        .Some(f)
+    } catch {
+        std.json.Bad { .. } => .None
+    }
+}
+
+priv fn opt_json_str(cur: std.json.Cursor, key: str) -> Option<str> {
+    try {
+        let f = cur.field(key)?
+        let s = f.as_str()?
+        .Some(s)
+    } catch {
+        std.json.Bad { .. } => .None
+    }
+}

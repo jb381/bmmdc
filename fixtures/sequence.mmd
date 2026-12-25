@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant C as Client
+    participant G as API Gateway
+    participant A as Auth Service
+    participant D as Database
+
+    C->>G: POST /login (credentials)
+    G->>A: Verify credentials
+    A->>D: Query user hash
+    D-->>A: User record
+    alt Valid password
+        A-->>G: Signed JWT
+        G-->>C: 200 OK + Token
+    else Invalid password
+        A-->>G: AuthError
+        G-->>C: 401 Unauthorized
+    end

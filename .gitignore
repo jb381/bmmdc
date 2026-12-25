@@ -1,0 +1,34 @@
+# Blood local store & build artifacts
+.blood/
+/bmmdc
+*.exe
+*.dll
+*.dylib
+*.so
+*.a
+*.o
+*.obj
+*.pdb
+*.lib
+*.exp
+*.ll
+*.wasm
+
+# Benchmark & node artifacts
+bench/out/
+bench/node_modules/
+bench/package-lock.json
+bench/puppeteer-config.json
+node_modules/
+
+# OS & editor files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.log

@@ -1,0 +1,200 @@
+/// Pure-Blood geometric sans-serif single-stroke vector font (ASCII 32..126).
+///
+/// Emits smooth `<path>` strokes so `pkg/svg`'s analytic anti-aliased rasterizer
+/// renders crisp, legible diagram labels at any scale without external font files or FFI.
+namespace bmmdc
+
+/// Glyph advance width in font grid units (grid: x in 0..6, y in 0..10;
+/// cap top = 1.0, x-height = 3.5, baseline = 8.0, descender = 10.0).
+priv fn glyph_advance(ch: u8) -> f32 {
+    if ch == ' ' { 4.2f32 }
+    else if ch == 'i' || ch == 'l' || ch == '!' || ch == '|' || ch == '.' || ch == ',' || ch == ':' || ch == ';' || ch == '\'' { 2.8f32 }
+    else if ch == 'I' || ch == 'j' || ch == 'f' || ch == 'r' || ch == 't' || ch == '(' || ch == ')' || ch == '[' || ch == ']' { 3.8f32 }
+    else if ch == 'm' || ch == 'w' || ch == 'M' || ch == 'W' || ch == '@' || ch == '%' { 6.6f32 }
+    else { 5.4f32 }
+}
+
+/// Polylines encoded as `"x,y x,y;x,y x,y"` on a 0..6 x 0..10 grid.
+priv fn glyph_strokes(ch: u8) -> str {
+    if ch == ' ' { "" }
+    else if ch == 'A' { "0,8 2.5,1 5,8;0.9,5.6 4.1,5.6" }
+    else if ch == 'B' { "0,8 0,1 3.2,1 4.4,2 4.4,3.4 3.2,4.4 0,4.4;3.2,4.4 4.7,5.4 4.7,6.9 3.4,8 0,8" }
+    else if ch == 'C' { "4.8,2.2 3.6,1 1.6,1 0.3,2.5 0.3,6.5 1.6,8 3.6,8 4.8,6.8" }
+    else if ch == 'D' { "0,8 0,1 2.8,1 4.6,2.6 4.6,6.4 2.8,8 0,8" }
+    else if ch == 'E' { "4.6,1 0,1 0,8 4.6,8;0,4.4 3.6,4.4" }
+    else if ch == 'F' { "4.6,1 0,1 0,8;0,4.4 3.6,4.4" }
+    else if ch == 'G' { "4.8,2.2 3.6,1 1.6,1 0.3,2.5 0.3,6.5 1.6,8 3.8,8 4.8,6.8 4.8,4.8 2.8,4.8" }
+    else if ch == 'H' { "0,1 0,8;4.6,1 4.6,8;0,4.4 4.6,4.4" }
+    else if ch == 'I' { "0.6,1 2.8,1;1.7,1 1.7,8;0.6,8 2.8,8" }
+    else if ch == 'J' { "4.4,1 4.4,6.4 3.2,8 1.4,8 0.3,6.8" }
+    else if ch == 'K' { "0,1 0,8;4.6,1 0,5;1.6,3.6 4.7,8" }
+    else if ch == 'L' { "0,1 0,8 4.5,8" }
+    else if ch == 'M' { "0,8 0,1 2.9,5.5 5.8,1 5.8,8" }
+    else if ch == 'N' { "0,8 0,1 4.6,8 4.6,1" }
+    else if ch == 'O' { "1.6,1 3.4,1 4.7,2.4 4.7,6.6 3.4,8 1.6,8 0.3,6.6 0.3,2.4 1.6,1" }
+    else if ch == 'P' { "0,8 0,1 3.2,1 4.6,2.1 4.6,3.8 3.2,4.8 0,4.8" }
+    else if ch == 'Q' { "1.6,1 3.4,1 4.7,2.4 4.7,6.6 3.4,8 1.6,8 0.3,6.6 0.3,2.4 1.6,1;3.1,6.2 4.9,8.5" }
+    else if ch == 'R' { "0,8 0,1 3.2,1 4.6,2.1 4.6,3.8 3.2,4.8 0,4.8;2.8,4.8 4.7,8" }
+    else if ch == 'S' { "4.6,2.1 3.5,1 1.5,1 0.4,2.1 0.4,3.4 1.6,4.3 3.5,4.8 4.7,5.8 4.7,7 3.5,8 1.5,8 0.3,6.9" }
+    else if ch == 'T' { "0,1 4.8,1;2.4,1 2.4,8" }
+    else if ch == 'U' { "0.2,1 0.2,6.4 1.5,8 3.3,8 4.6,6.4 4.6,1" }
+    else if ch == 'V' { "0,1 2.4,8 4.8,1" }
+    else if ch == 'W' { "0,1 1.4,8 2.9,3.5 4.4,8 5.8,1" }
+    else if ch == 'X' { "0.2,1 4.6,8;4.6,1 0.2,8" }
+    else if ch == 'Y' { "0,1 2.4,4.6 4.8,1;2.4,4.6 2.4,8" }
+    else if ch == 'Z' { "0.2,1 4.6,1 0.2,8 4.6,8" }
+
+    else if ch == 'a' { "0.8,4.2 1.8,3.4 3.4,3.4 4.4,4.4 4.4,8;4.4,5.4 1.6,5.4 0.5,6.2 0.5,7.2 1.5,8 3.4,8 4.4,7.1" }
+    else if ch == 'b' { "0.4,1 0.4,8;0.4,4.5 1.5,3.4 3.4,3.4 4.5,4.6 4.5,6.8 3.4,8 1.5,8 0.4,6.9" }
+    else if ch == 'c' { "4.4,4.3 3.4,3.4 1.6,3.4 0.5,4.6 0.5,6.8 1.6,8 3.4,8 4.4,7.1" }
+    else if ch == 'd' { "4.4,1 4.4,8;4.4,4.5 3.3,3.4 1.5,3.4 0.4,4.6 0.4,6.8 1.5,8 3.3,8 4.4,6.9" }
+    else if ch == 'e' { "0.5,5.6 4.5,5.6 4.5,4.5 3.4,3.4 1.6,3.4 0.5,4.6 0.5,6.8 1.6,8 3.6,8 4.4,7.3" }
+    else if ch == 'f' { "3.3,1.2 2.4,1 1.6,1.8 1.6,8;0.4,3.7 3.1,3.7" }
+    else if ch == 'g' { "4.4,3.4 4.4,8.6 3.3,9.8 1.4,9.8 0.5,9;4.4,4.5 3.3,3.4 1.5,3.4 0.4,4.6 0.4,6.8 1.5,8 3.3,8 4.4,6.9" }
+    else if ch == 'h' { "0.4,1 0.4,8;0.4,4.6 1.6,3.4 3.4,3.4 4.4,4.5 4.4,8" }
+    else if ch == 'i' { "1.4,3.4 1.4,8;1.4,1.5 1.4,2" }
+    else if ch == 'j' { "2.4,3.4 2.4,8.8 1.5,9.8 0.5,9.6;2.4,1.5 2.4,2" }
+    else if ch == 'k' { "0.4,1 0.4,8;4.3,3.4 0.4,6.2;1.8,5.2 4.5,8" }
+    else if ch == 'l' { "1.4,1 1.4,7.4 2.1,8" }
+    else if ch == 'm' { "0.3,3.4 0.3,8;0.3,4.5 1.3,3.4 2.4,3.4 3.1,4.4 3.1,8;3.1,4.5 4.1,3.4 5.2,3.4 5.9,4.4 5.9,8" }
+    else if ch == 'n' { "0.4,3.4 0.4,8;0.4,4.6 1.6,3.4 3.4,3.4 4.4,4.5 4.4,8" }
+    else if ch == 'o' { "1.6,3.4 3.4,3.4 4.5,4.6 4.5,6.8 3.4,8 1.6,8 0.5,6.8 0.5,4.6 1.6,3.4" }
+    else if ch == 'p' { "0.4,3.4 0.4,9.8;0.4,4.5 1.5,3.4 3.4,3.4 4.5,4.6 4.5,6.8 3.4,8 1.5,8 0.4,6.9" }
+    else if ch == 'q' { "4.4,3.4 4.4,9.8;4.4,4.5 3.3,3.4 1.5,3.4 0.4,4.6 0.4,6.8 1.5,8 3.3,8 4.4,6.9" }
+    else if ch == 'r' { "0.7,3.4 0.7,8;0.7,4.8 1.8,3.4 3.2,3.4" }
+    else if ch == 's' { "4.2,4.2 3.3,3.4 1.5,3.4 0.6,4.2 0.6,5.1 1.6,5.6 3.4,5.9 4.4,6.6 4.4,7.3 3.4,8 1.5,8 0.5,7.2" }
+    else if ch == 't' { "1.6,1.4 1.6,7.1 2.4,8 3.4,8;0.4,3.6 3.1,3.6" }
+    else if ch == 'u' { "0.4,3.4 0.4,6.8 1.5,8 3.3,8 4.4,6.8;4.4,3.4 4.4,8" }
+    else if ch == 'v' { "0.3,3.4 2.4,8 4.5,3.4" }
+    else if ch == 'w' { "0.2,3.4 1.5,8 3.0,4.8 4.5,8 5.8,3.4" }
+    else if ch == 'x' { "0.4,3.4 4.4,8;4.4,3.4 0.4,8" }
+    else if ch == 'y' { "0.4,3.4 2.4,7.8;4.4,3.4 1.6,9.8 0.6,9.8" }
+    else if ch == 'z' { "0.5,3.4 4.3,3.4 0.5,8 4.3,8" }
+
+    else if ch == '0' { "1.6,1 3.4,1 4.6,2.4 4.6,6.6 3.4,8 1.6,8 0.4,6.6 0.4,2.4 1.6,1;1.2,6.8 3.8,2.2" }
+    else if ch == '1' { "1.0,2.4 2.5,1 2.5,8;0.8,8 4.2,8" }
+    else if ch == '2' { "0.5,2.4 1.6,1 3.4,1 4.5,2.2 4.5,3.6 0.4,8 4.6,8" }
+    else if ch == '3' { "0.6,2.1 1.6,1 3.4,1 4.5,2.1 4.5,3.4 3.3,4.3 2.0,4.3;3.3,4.3 4.6,5.3 4.6,6.8 3.4,8 1.6,8 0.5,6.9" }
+    else if ch == '4' { "3.6,8 3.6,1 0.3,5.8 4.8,5.8" }
+    else if ch == '5' { "4.4,1 0.7,1 0.6,4.2 1.8,3.7 3.4,3.7 4.6,4.8 4.6,6.8 3.4,8 1.6,8 0.5,6.9" }
+    else if ch == '6' { "4.2,2.0 3.2,1 1.6,1 0.5,2.5 0.5,6.7 1.6,8 3.4,8 4.5,6.8 4.5,5.4 3.4,4.3 1.6,4.3 0.5,5.4" }
+    else if ch == '7' { "0.4,1 4.6,1 1.8,8" }
+    else if ch == '8' { "1.6,4.3 0.6,3.4 0.6,2.1 1.6,1 3.4,1 4.4,2.1 4.4,3.4 3.4,4.3 1.6,4.3 0.4,5.4 0.4,6.9 1.6,8 3.4,8 4.6,6.9 4.6,5.4 3.4,4.3" }
+    else if ch == '9' { "0.8,7.0 1.8,8 3.4,8 4.5,6.5 4.5,2.3 3.4,1 1.6,1 0.5,2.2 0.5,3.6 1.6,4.7 3.4,4.7 4.5,3.6" }
+
+    else if ch == '.' { "1.2,7.4 1.6,7.4 1.6,8 1.2,8 1.2,7.4" }
+    else if ch == ',' { "1.5,7.4 1.5,8.2 0.9,9.2" }
+    else if ch == ':' { "1.4,3.8 1.4,4.3;1.4,7.4 1.4,7.9" }
+    else if ch == ';' { "1.4,3.8 1.4,4.3;1.4,7.4 1.4,8.2 0.8,9.2" }
+    else if ch == '!' { "1.4,1 1.4,5.8;1.4,7.4 1.4,8" }
+    else if ch == '?' { "0.7,2.4 1.7,1 3.3,1 4.3,2.1 4.3,3.3 2.5,4.7 2.5,5.8;2.5,7.4 2.5,8" }
+    else if ch == '-' { "0.8,4.9 4.0,4.9" }
+    else if ch == '_' { "0.2,8.6 4.8,8.6" }
+    else if ch == '+' { "0.6,4.9 4.2,4.9;2.4,3.1 2.4,6.7" }
+    else if ch == '=' { "0.6,3.8 4.2,3.8;0.6,6.0 4.2,6.0" }
+    else if ch == '/' { "0.6,8.2 4.2,1" }
+    else if ch == '\\' { "0.6,1 4.2,8.2" }
+    else if ch == '|' { "1.4,0.8 1.4,8.8" }
+    else if ch == '(' { "2.8,0.8 1.5,2.6 1.1,4.8 1.5,7.0 2.8,8.8" }
+    else if ch == ')' { "1.0,0.8 2.3,2.6 2.7,4.8 2.3,7.0 1.0,8.8" }
+    else if ch == '[' { "2.8,0.8 1.2,0.8 1.2,8.8 2.8,8.8" }
+    else if ch == ']' { "1.0,0.8 2.6,0.8 2.6,8.8 1.0,8.8" }
+    else if ch == '{' { "3.2,0.8 2.0,1.4 2.0,4.0 1.0,4.8 2.0,5.6 2.0,8.2 3.2,8.8" }
+    else if ch == '}' { "1.2,0.8 2.4,1.4 2.4,4.0 3.4,4.8 2.4,5.6 2.4,8.2 1.2,8.8" }
+    else if ch == '<' { "4.2,2.2 0.8,4.9 4.2,7.6" }
+    else if ch == '>' { "0.8,2.2 4.2,4.9 0.8,7.6" }
+    else if ch == '*' { "2.4,2.4 2.4,6.4;0.7,3.4 4.1,5.4;4.1,3.4 0.7,5.4" }
+    else if ch == '#' { "1.4,1.4 0.8,7.8;3.8,1.4 3.2,7.8;0.4,3.4 4.6,3.4;0.2,5.8 4.4,5.8" }
+    else if ch == '%' { "0.6,8 4.8,1;1.2,1.6 1.8,2.2 1.2,2.8 0.6,2.2 1.2,1.6;4.2,6.4 4.8,7.0 4.2,7.6 3.6,7.0 4.2,6.4" }
+    else if ch == '&' { "4.6,7.8 1.1,3.2 1.1,1.8 2.0,1 3.1,1 3.8,1.9 3.6,3.0 0.7,5.3 0.5,6.8 1.6,8 3.2,8 4.6,5.6" }
+    else if ch == '@' { "4.4,5.8 3.6,6.4 2.4,6.4 1.8,5.6 1.8,4.2 2.6,3.4 3.8,3.4 4.4,4.2 4.4,6.2 5.2,6.2 5.6,4.6 5.2,2.2 3.8,1 2.0,1 0.6,2.4 0.4,5.4 1.4,7.6 3.2,8.2 4.8,7.8" }
+    else if ch == '$' { "2.4,0.4 2.4,8.8;4.2,2.3 3.2,1.4 1.6,1.4 0.6,2.3 0.6,3.5 1.6,4.2 3.4,4.7 4.4,5.6 4.4,6.8 3.4,7.7 1.6,7.7 0.5,6.8" }
+    else if ch == '\'' { "1.4,1 1.4,3.0" }
+    else if ch == '"' { "1.2,1 1.2,3.0;3.0,1 3.0,3.0" }
+    else if ch == '`' { "1.2,1.0 2.4,2.6" }
+    else if ch == '~' { "0.4,5.2 1.4,4.1 2.4,4.9 3.4,5.7 4.4,4.6" }
+    else if ch == '^' { "0.8,3.6 2.4,1.2 4.0,3.6" }
+    else { "0.6,1.6 4.2,1.6 4.2,7.6 0.6,7.6 0.6,1.6" }
+}
+
+/// Measures text width in points for a given `font_pt`.
+pub fn measure_stroke_text(text: str, font_pt: f32) -> f32 {
+    let scale = font_pt / 9.2f32
+    let total: f32 = 0.0f32
+    for i in 0u64..text.len() {
+        total += glyph_advance(text.byte(i)) * scale
+    }
+    total
+}
+
+priv fn push_f32_2(mut out: std.bytes.Bytes, v: f32) {
+    let buf: str = ""
+    std.text.push_f64_trimmed(mut buf, v.to_f64(), 2u8)
+    out.push_str(buf)
+}
+
+/// Emits crisp vector `<path>` strokes for `lbl` into an SVG byte buffer.
+pub fn append_label_svg_paths(mut out: std.bytes.Bytes, lbl: mermaid.Label) {
+    if lbl.text.is_empty() { return }
+    let font_pt = if std.f32.is_finite(lbl.font.size_pt) && lbl.font.size_pt > 1.0f32 { lbl.font.size_pt } else { 12.0f32 }
+    let scale = font_pt / 9.2f32
+    let text_w = measure_stroke_text(lbl.text, font_pt)
+    let start_x: f32 = match lbl.align {
+        .Left => lbl.x,
+        .Center => lbl.x + (lbl.w - text_w) * 0.5f32,
+        .Right => lbl.x + lbl.w - text_w,
+    }
+    // Center cap height (y = 1..8, mid = 4.5) vertically inside lbl.y..lbl.y + lbl.h.
+    let origin_y = lbl.y + lbl.h * 0.5f32 - 4.5f32 * scale
+    let sw = std.f32.max(0.85f32, font_pt * (if lbl.font.weight >= 600u16 { 0.115f32 } else { 0.088f32 }))
+
+    let path_data = std.bytes.Bytes.with_capacity(lbl.text.len() * 48u64)
+    let pen_x = start_x
+    for i in 0u64..lbl.text.len() {
+        let ch = lbl.text.byte(i)
+        let strokes = glyph_strokes(ch)
+        if !strokes.is_empty() {
+            append_glyph_path(mut path_data, strokes, pen_x, origin_y, scale)
+        }
+        pen_x += glyph_advance(ch) * scale
+    }
+
+    if path_data.is_empty() { return }
+    out.push_str("<path d=\"")
+    out.push_bytes(path_data.view_of())
+    out.push_str("\" fill=\"none\" stroke=\"")
+    push_hex_color(mut out, lbl.color)
+    out.push_str("\" stroke-width=\"")
+    push_f32_2(mut out, sw)
+    out.push_str("\" stroke-linecap=\"round\" stroke-linejoin=\"round\"")
+    if lbl.color.a < 0.996f32 {
+        out.push_str(" stroke-opacity=\"")
+        push_f32_2(mut out, lbl.color.a)
+        out.push_byte('"')
+    }
+    out.push_str("/>\n")
+}
+
+priv fn append_glyph_path(mut out: std.bytes.Bytes, strokes: str, ox: f32, oy: f32, scale: f32) {
+    let polylines = strokes.split(";")
+    for pi in 0u64..polylines.len() {
+        let pts = polylines[pi].split(" ")
+        for k in 0u64..pts.len() {
+            let pair = pts[k].split(",")
+            if pair.len() != 2u64 { continue }
+            let gx = try { std.num.parse_f64(pair[0u64])? } catch { std.Malformed { .. } => continue }
+            let gy = try { std.num.parse_f64(pair[1u64])? } catch { std.Malformed { .. } => continue }
+            let x = ox + gx.to_f32() * scale
+            let y = oy + gy.to_f32() * scale
+            if k == 0u64 {
+                if !out.is_empty() { out.push_byte(' ') }
+                out.push_str("M ")
+            } else {
+                out.push_str(" L ")
+            }
+            push_f32_2(mut out, x)
+            out.push_byte(' ')
+            push_f32_2(mut out, y)
+        }
+    }
+}

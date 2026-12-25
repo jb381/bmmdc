@@ -1,0 +1,150 @@
+/// Markdown fenced ```mermaid block extractor and rewriter (`bmmdc -i README.md -o README.out.md`).
+namespace bmmdc
+
+pub struct MermaidBlock {
+    pub index: u64
+    pub start_line: u64
+    pub source: str
+}
+
+pub struct MarkdownExtract {
+    pub blocks: Vec<MermaidBlock>
+    /// Literal markdown segments interleaved between mermaid blocks (`segments.len() == blocks.len() + 1`).
+    pub segments: Vec<str>
+}
+
+priv fn is_fence_open(line: str) -> Option<(u8, u64, bool)> {
+    let n = line.len()
+    let i: u64 = 0u64
+    while i < n && (line.byte(i) == ' ' || line.byte(i) == '\t') {
+        i += 1u64
+    }
+    if i >= n { return .None }
+    let ch = line.byte(i)
+    if ch != '`' && ch != '~' { return .None }
+    let run_start = i
+    while i < n && line.byte(i) == ch {
+        i += 1u64
+    }
+    let fence_len = i - run_start
+    if fence_len < 3u64 { return .None }
+
+    // Info string after fence
+    let rest = to_ascii_lower(line[i..n].trim())
+    let is_mermaid = rest == "mermaid" || rest.starts_with("mermaid ") || rest.starts_with("mermaid\t") || rest.starts_with("mermaid{")
+    .Some((ch, fence_len, is_mermaid))
+}
+
+priv fn is_fence_close(line: str, fence_ch: u8, min_len: u64) -> bool {
+    let n = line.len()
+    let i: u64 = 0u64
+    while i < n && (line.byte(i) == ' ' || line.byte(i) == '\t') {
+        i += 1u64
+    }
+    let count: u64 = 0u64
+    while i < n && line.byte(i) == fence_ch {
+        count += 1u64
+        i += 1u64
+    }
+    if count < min_len { return false }
+    while i < n {
+        let b = line.byte(i)
+        if b != ' ' && b != '\t' && b != '\r' { return false }
+        i += 1u64
+    }
+    true
+}
+
+/// Extracts all ```mermaid / ~~~mermaid fenced blocks from Markdown text while preserving
+/// exact surrounding text for lossless rewriting.
+pub fn extract_markdown_mermaid(md: str) -> MarkdownExtract {
+    let lines = md.split("\n")
+    let blocks: Vec<MermaidBlock> = []
+    let segments: Vec<str> = []
+    let cur_seg = std.bytes.Bytes.new()
+    let cur_block = std.bytes.Bytes.new()
+
+    let in_mermaid = false
+    let in_other_fence = false
+    let fence_ch: u8 = '`'
+    let fence_len: u64 = 3u64
+    let block_start_line: u64 = 1u64
+
+    let total = lines.len()
+    for idx in 0u64..total {
+        let raw_line = lines[idx]
+        let has_nl = idx + 1u64 < total
+        let line_clean = if raw_line.ends_with("\r") { raw_line[0u64..raw_line.len() - 1u64] } else { raw_line }
+
+        if in_mermaid {
+            if is_fence_close(line_clean, fence_ch, fence_len) {
+                let src_text = std.bytes.Bytes.into_str_lossy(std.mem.take(mut cur_block))
+                let block_idx = blocks.len() + 1u64
+                blocks.push(MermaidBlock {
+                    index: block_idx,
+                    start_line: block_start_line,
+                    source: move src_text,
+                })
+                in_mermaid = false
+            } else {
+                cur_block.push_str(line_clean)
+                cur_block.push_byte('\n')
+            }
+        } else if in_other_fence {
+            cur_seg.push_str(raw_line)
+            if has_nl { cur_seg.push_byte('\n') }
+            if is_fence_close(line_clean, fence_ch, fence_len) {
+                in_other_fence = false
+            }
+        } else {
+            match is_fence_open(line_clean) {
+                .Some((ch, flen, true)) => {
+                    segments.push(std.bytes.Bytes.into_str_lossy(std.mem.take(mut cur_seg)))
+                    in_mermaid = true
+                    fence_ch = ch
+                    fence_len = flen
+                    block_start_line = idx + 2u64
+                },
+                .Some((ch, flen, false)) => {
+                    in_other_fence = true
+                    fence_ch = ch
+                    fence_len = flen
+                    cur_seg.push_str(raw_line)
+                    if has_nl { cur_seg.push_byte('\n') }
+                },
+                .None => {
+                    cur_seg.push_str(raw_line)
+                    if has_nl { cur_seg.push_byte('\n') }
+                },
+            }
+        }
+    }
+
+    // Flush unclosed mermaid block as literal text if file ended mid-fence
+    if in_mermaid {
+        cur_seg.push_str("```mermaid\n")
+        cur_seg.push_bytes(cur_block.view_of())
+    }
+    segments.push(std.bytes.Bytes.into_str_lossy(move cur_seg))
+
+    MarkdownExtract { blocks: move blocks, segments: move segments }
+}
+
+/// Reassembles Markdown with each mermaid fence replaced by `![diagram](<image_ref>)`.
+pub fn rewrite_markdown_with_images(extract: MarkdownExtract, image_refs: [str]) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0u64..extract.blocks.len() {
+        if i < extract.segments.len() {
+            out.push_str(extract.segments[i])
+        }
+        out.push_str("![diagram](")
+        if i < image_refs.len() {
+            out.push_str(image_refs[i])
+        }
+        out.push_str(")\n")
+    }
+    if extract.segments.len() > extract.blocks.len() {
+        out.push_str(extract.segments[extract.blocks.len()])
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}

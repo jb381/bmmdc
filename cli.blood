@@ -1,0 +1,213 @@
+/// Drop-in `mmdc` CLI argument parser and help text.
+namespace bmmdc
+
+pub const VERSION: str = "0.1.0"
+
+@derive(Copy, Eq, Show)
+pub enum OutputFormat {
+    Auto
+    Svg
+    Png
+    Pdf
+}
+
+pub struct CliError {
+    pub message: str
+}
+
+pub struct Options {
+    pub input: Option<str> = .None
+    pub output: Option<str> = .None
+    pub output_format: OutputFormat = .Auto
+    pub theme: Option<str> = .None
+    pub width: Option<u32> = .None
+    pub height: Option<u32> = .None
+    pub background: Option<str> = .None
+    pub scale: f32 = 1.0f32
+    pub pdf_fit: bool = false
+    pub config_file: Option<str> = .None
+    pub css_file: Option<str> = .None
+    pub svg_id: Option<str> = .None
+    pub artefacts: Option<str> = .None
+    pub quiet: bool = false
+    pub check_only: bool = false
+    pub bare: bool = false
+    pub show_help: bool = false
+    pub show_version: bool = false
+}
+
+pub fn parse_output_format(s: str) -> Option<OutputFormat> {
+    let lower = to_ascii_lower(s.trim())
+    if lower == "svg" { .Some(.Svg) }
+    else if lower == "png" { .Some(.Png) }
+    else if lower == "pdf" { .Some(.Pdf) }
+    else { .None }
+}
+
+pub fn format_extension(fmt: OutputFormat) -> str {
+    match fmt {
+        .Svg | .Auto => "svg",
+        .Png => "png",
+        .Pdf => "pdf",
+    }
+}
+
+pub fn detect_format_from_path(path: str) -> Option<OutputFormat> {
+    let lower = to_ascii_lower(path)
+    if lower.ends_with(".svg") { .Some(.Svg) }
+    else if lower.ends_with(".png") { .Some(.Png) }
+    else if lower.ends_with(".pdf") { .Some(.Pdf) }
+    else { .None }
+}
+
+pub fn is_markdown_path(path: str) -> bool {
+    let lower = to_ascii_lower(path)
+    lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
+pub fn is_mermaid_path(path: str) -> bool {
+    let lower = to_ascii_lower(path)
+    lower.ends_with(".mmd") || lower.ends_with(".mermaid")
+}
+
+priv fn next_arg(args: [str], i: u64, flag: str) -> str fails { CliError } {
+    if i + 1u64 >= args.len() {
+        fail CliError { message: "option '$flag' requires an argument" }
+    }
+    args[i + 1u64].clone()
+}
+
+priv fn parse_pos_u32(val: str, flag: str) -> u32 fails { CliError } {
+    let n = try { std.num.parse_u64(val)? } catch {
+        std.Malformed { .. } => fail CliError { message: "invalid integer '$val' for $flag" },
+        std.Overflow { .. } => fail CliError { message: "value '$val' out of range for $flag" },
+    }
+    if n == 0u64 || n > 16384u64 {
+        fail CliError { message: "$flag must be between 1 and 16384 (got $val)" }
+    }
+    n.to_u32()
+}
+
+priv fn parse_scale(val: str) -> f32 fails { CliError } {
+    let f = try { std.num.parse_f64(val)? } catch {
+        std.Malformed { .. } => fail CliError { message: "invalid scale '$val'" },
+    }
+    if !std.f64.is_finite(f) || f <= 0.0 || f > 16.0 {
+        fail CliError { message: "--scale must be > 0 and <= 16 (got $val)" }
+    }
+    f.to_f32()
+}
+
+/// Parses `mmdc`-compatible CLI flags from `args` (excluding `argv[0]`).
+pub fn parse_args(args: [str]) -> Options fails { CliError } {
+    let opts = Options {}
+    let i: u64 = 0u64
+    let n = args.len()
+    while i < n {
+        let arg = args[i]
+        if arg == "-h" || arg == "--help" {
+            opts.show_help = true
+            i += 1u64
+        } else if arg == "-V" || arg == "--version" {
+            opts.show_version = true
+            i += 1u64
+        } else if arg == "-i" || arg == "--input" {
+            opts.input = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-o" || arg == "--output" {
+            opts.output = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-e" || arg == "--outputFormat" {
+            let v = next_arg(args, i, arg)?
+            let .Some(fmt) = parse_output_format(v) else {
+                fail CliError { message: "unsupported output format '$v' (expected: svg, png, pdf)" }
+            }
+            opts.output_format = fmt
+            i += 2u64
+        } else if arg == "-t" || arg == "--theme" {
+            opts.theme = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-w" || arg == "--width" {
+            let v = next_arg(args, i, arg)?
+            opts.width = .Some(parse_pos_u32(v, arg)?)
+            i += 2u64
+        } else if arg == "-H" || arg == "--height" {
+            let v = next_arg(args, i, arg)?
+            opts.height = .Some(parse_pos_u32(v, arg)?)
+            i += 2u64
+        } else if arg == "-b" || arg == "--backgroundColor" {
+            opts.background = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-s" || arg == "--scale" {
+            let v = next_arg(args, i, arg)?
+            opts.scale = parse_scale(v)?
+            i += 2u64
+        } else if arg == "-f" || arg == "--pdfFit" {
+            opts.pdf_fit = true
+            i += 1u64
+        } else if arg == "-c" || arg == "--configFile" {
+            opts.config_file = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-C" || arg == "--cssFile" {
+            opts.css_file = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-I" || arg == "--svgId" {
+            opts.svg_id = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-a" || arg == "--artefacts" {
+            opts.artefacts = .Some(next_arg(args, i, arg)?)
+            i += 2u64
+        } else if arg == "-q" || arg == "--quiet" {
+            opts.quiet = true
+            i += 1u64
+        } else if arg == "--check" {
+            opts.check_only = true
+            i += 1u64
+        } else if arg == "--bare" {
+            opts.bare = true
+            i += 1u64
+        } else if arg == "-p" || arg == "--puppeteerConfigFile" || arg == "--iconPacks" || arg == "--iconPacksNamesAndUrls" {
+            // Accepted for drop-in CI compatibility with mmdc (bmmdc needs no headless browser).
+            let _ = next_arg(args, i, arg)?
+            i += 2u64
+        } else if arg.starts_with("-") && arg != "-" {
+            fail CliError { message: "unknown option '$arg' (run 'bmmdc --help' for usage)" }
+        } else {
+            if opts.input is .None {
+                opts.input = .Some(arg.clone())
+            } else if opts.output is .None {
+                opts.output = .Some(arg.clone())
+            } else {
+                fail CliError { message: "unexpected positional argument '$arg'" }
+            }
+            i += 1u64
+        }
+    }
+    opts
+}
+
+pub fn help_text() -> str {
+    let out = std.bytes.Bytes.with_capacity(1536u64)
+    out.push_str("bmmdc ${VERSION} — Drop-in Mermaid CLI written in pure Blood (zero Chromium, zero FFI)\n\n")
+    out.push_str("Usage: bmmdc [options]\n\n")
+    out.push_str("Options:\n")
+    out.push_str("  -i, --input <input>             Input mermaid (.mmd), markdown (.md), directory, or '-' for stdin\n")
+    out.push_str("  -o, --output <output>           Output file (.svg, .png, .pdf, .md), directory, or '-' for stdout\n")
+    out.push_str("  -e, --outputFormat <format>     Output format: svg, png, pdf (auto-detected from -o)\n")
+    out.push_str("  -t, --theme <theme>             Theme: default, dark, forest, neutral, base, blood (default: default)\n")
+    out.push_str("  -w, --width <width>             Output width in pixels\n")
+    out.push_str("  -H, --height <height>           Output height in pixels\n")
+    out.push_str("  -b, --backgroundColor <color>   Background color: transparent, white, #hex, rgb(...)\n")
+    out.push_str("  -s, --scale <factor>            Scale factor (default: 1)\n")
+    out.push_str("  -f, --pdfFit                    Scale PDF page to fit diagram dimensions\n")
+    out.push_str("  -c, --configFile <file>         JSON configuration file for Mermaid\n")
+    out.push_str("  -C, --cssFile <file>            CSS file to inject into SVG output\n")
+    out.push_str("  -I, --svgId <id>                ID attribute for the root <svg> element\n")
+    out.push_str("  -a, --artefacts <path>          Output directory for diagrams extracted from Markdown\n")
+    out.push_str("  -q, --quiet                     Suppress status output\n")
+    out.push_str("  --check                         Validate Mermaid diagrams without writing output files\n")
+    out.push_str("  --bare                          Emit bare <svg> without background rect\n")
+    out.push_str("  -V, --version                   Output the version number\n")
+    out.push_str("  -h, --help                      Display this help message\n")
+    std.bytes.Bytes.into_str_lossy(move out)
+}
