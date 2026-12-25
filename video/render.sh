@@ -41,6 +41,11 @@ encode 540 270 & diagrams=$!
 encode 810 180 & outro=$!
 for pid in "$hook" "$race" "$diagrams" "$outro"; do wait "$pid"; done
 printf "file 'part%s.mp4'\n" 0 210 540 810 > .build/parts.txt
-ffmpeg -loglevel error -y -f concat -i .build/parts.txt -i .build/foley.wav \
+AUDIO_TRACK=.build/foley.wav
+if [[ "${NARRATOR:-1}" != "0" ]] && command -v uvx >/dev/null 2>&1; then
+    python3 narrator.py --audio-only
+    AUDIO_TRACK=.build/master.wav
+fi
+ffmpeg -loglevel error -y -f concat -i .build/parts.txt -i "$AUDIO_TRACK" \
     -c:v copy -c:a aac -b:a 192k -movflags +faststart .build/launch.mp4
 mv .build/launch.mp4 bmmdc-launch.mp4
