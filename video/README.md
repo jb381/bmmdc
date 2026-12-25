@@ -8,7 +8,7 @@ Run `./video/render.sh` from the repository root. The Linux build uses Blood 0.0
 
 - `render.sh` runs bmmdc on the flowchart, sequence and architecture fixtures with the dark, default and blood themes respectively.
 - `main.blood` uses Blood’s `timeline` package to sample 990 frames. `scenes.blood` animates the text, original SVG artwork, benchmark counters and actual diagram outputs using `motion`.
-- `foley.blood` synthesizes impacts, key clicks and transitions into a 48 kHz stereo WAV using Blood’s `audio` package.
+- `foley.blood` composes a 120 BPM D-minor electronic soundtrack + cut-synced hardware foley directly in Blood's `audio.Score` engine (`Rack.braun_kit`, `Rack.warm_analog_sub`, `Rack.glass_fm_pluck`, `Rack.hardware_foley`, `Rack.tension_riser`, sidechain ducking, studio reverb, and `-13.0 LUFS` mastering) and bounces a 48 kHz stereo WAV.
 - FFmpeg rasterizes the SVG frames with librsvg and Fontconfig for text shaping, encodes four scenes concurrently, then joins them with the sound effects and moves the MP4 index to the front for streaming.
 
 ## Measurements
