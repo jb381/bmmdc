@@ -124,7 +124,27 @@ def main() -> int:
                 assert r.stat().st_size > 200, f"mmdc output {r.name} unexpectedly tiny"
             print(f"\nUpstream parity: mmdc 12.2.0 cleanly rendered all {len(rendered)}/20 unique corpus diagrams.")
 
-    print("\nPASS: 20/20 unique corpus diagrams verified across SVG, PNG (2x), PDF, and labels.")
+        # 3. Verify extended pure-Blood diagram families (classDiagram, erDiagram, gantt)
+        extended = [
+            ("class.mmd", ["Renderer", "SvgBackend", "PngBackend", "Scene"]),
+            ("er.mmd", ["CUSTOMER", "ORDER", "LINE_ITEM", "PRODUCT"]),
+            ("gantt.mmd", ["Core Engine", "Diagram Expansion", "v0.2.0 Tag"]),
+        ]
+        for fname, tokens in extended:
+            src = ROOT / "fixtures" / fname
+            stem = src.stem
+            svg_p = out / f"ext_{stem}.svg"
+            png_p = out / f"ext_{stem}.png"
+            pdf_p = out / f"ext_{stem}.pdf"
+            subprocess.run([str(BMMDC), "-i", str(src), "-o", str(svg_p), "-q"], check=True)
+            subprocess.run([str(BMMDC), "-i", str(src), "-o", str(png_p), "-s", "2", "-q"], check=True)
+            subprocess.run([str(BMMDC), "-i", str(src), "-o", str(pdf_p), "-f", "-q"], check=True)
+            sw, sh = check_svg(svg_p, tokens)
+            pw, ph = check_png(png_p)
+            pdf_len = check_pdf(pdf_p)
+            print(f"  OK ext/{fname:<24s} SVG={sw:6.1f}x{sh:<6.1f}  PNG2x={pw:4d}x{ph:<4d}  PDF={pdf_len:6d} B")
+
+    print("\nPASS: 20/20 unique corpus + 3 extended diagram families (class, ER, gantt) verified across SVG, PNG (2x), PDF, and labels.")
     return 0
 
 

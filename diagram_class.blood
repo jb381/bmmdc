@@ -1,0 +1,476 @@
+/// Pure-Blood UML `classDiagram` / `classDiagram-v2` parser, layered layout, and `mermaid.Scene` builder.
+namespace bmmdc
+
+@derive(Copy, Eq, Show)
+priv enum ClassEnd {
+    None
+    Arrow
+    Inheritance
+    Composition
+    Aggregation
+}
+
+priv struct ClassDef {
+    priv name: str
+    priv stereotype: Option<str> = .None
+    priv fields: Vec<str> = []
+    priv methods: Vec<str> = []
+    priv rank: u32 = 0u32
+    priv x: f32 = 0.0f32
+    priv y: f32 = 0.0f32
+    priv w: f32 = 140.0f32
+    priv h: f32 = 48.0f32
+    priv header_h: f32 = 34.0f32
+    priv fields_h: f32 = 0.0f32
+}
+
+priv struct ClassRel {
+    priv from: u64
+    priv to: u64
+    priv left_end: ClassEnd
+    priv right_end: ClassEnd
+    priv dashed: bool
+    priv label: str
+}
+
+priv fn replace_tilde_generics(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let open = true
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b == '~' {
+            out.push_byte(if open { '<' } else { '>' })
+            open = !open
+        } else {
+            out.push_byte(b)
+        }
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+priv fn ensure_class(mut classes: Vec<ClassDef>, raw_name: str) -> u64 {
+    let name = replace_tilde_generics(raw_name.trim())
+    for i in 0u64..classes.len() {
+        if classes[i].name == name { return i }
+    }
+    let idx = classes.len()
+    classes.push(ClassDef { name: move name })
+    idx
+}
+
+priv fn add_class_member(mut classes: Vec<ClassDef>, idx: u64, raw_member: str) {
+    let m = replace_tilde_generics(raw_member.trim())
+    if m.is_empty() { return }
+    if m.starts_with("<<") && m.ends_with(">>") {
+        classes[idx].stereotype = .Some(move m)
+    } else if m.contains("(") {
+        classes[idx].methods.push(move m)
+    } else {
+        classes[idx].fields.push(move m)
+    }
+}
+
+priv fn strip_quotes(s: str) -> str {
+    let t = s.trim()
+    if t.len() >= 2u64 && t.byte(0u64) == '"' && t.byte(t.len() - 1u64) == '"' {
+        t[1u64..t.len() - 1u64].clone()
+    } else {
+        t
+    }
+}
+
+priv fn parse_rel_op(op: str) -> Option<(ClassEnd, ClassEnd, bool)> {
+    if op == "<|--" { .Some((.Inheritance, .None, false)) }
+    else if op == "--|>" { .Some((.None, .Inheritance, false)) }
+    else if op == "<|.." { .Some((.Inheritance, .None, true)) }
+    else if op == "..|>" { .Some((.None, .Inheritance, true)) }
+    else if op == "*--" { .Some((.Composition, .None, false)) }
+    else if op == "--*" { .Some((.None, .Composition, false)) }
+    else if op == "o--" { .Some((.Aggregation, .None, false)) }
+    else if op == "--o" { .Some((.None, .Aggregation, false)) }
+    else if op == "-->" { .Some((.None, .Arrow, false)) }
+    else if op == "<--" { .Some((.Arrow, .None, false)) }
+    else if op == "..>" { .Some((.None, .Arrow, true)) }
+    else if op == "<.." { .Some((.Arrow, .None, true)) }
+    else if op == "--" { .Some((.None, .None, false)) }
+    else if op == ".." { .Some((.None, .None, true)) }
+    else { .None }
+}
+
+priv fn find_class_rel_op(line: str) -> Option<(u64, u64, ClassEnd, ClassEnd, bool)> {
+    let ops = [
+        "<|--", "--|>", "<|..", "..|>",
+        "*--", "--*", "o--", "--o",
+        "-->", "<--", "..>", "<..",
+        "--", "..",
+    ]
+    for i in 0u64..ops.len() {
+        let op = ops[i]
+        let pos = try { line.find(op)? } catch { std.NotFound { .. } => continue }
+        if parse_rel_op(op) is .Some((le, re, dashed)) {
+            return .Some((pos, pos + op.len(), le, re, dashed))
+        }
+    }
+    .None
+}
+
+priv fn first_token(s: str) -> str {
+    let t = s.trim()
+    let i: u64 = 0u64
+    while i < t.len() {
+        let b = t.byte(i)
+        if b == ' ' || b == '\t' || b == '"' || b == '{' { break }
+        i += 1u64
+    }
+    t[0u64..i].clone()
+}
+
+priv fn last_token(s: str) -> str {
+    let t = s.trim()
+    if t.is_empty() { return "" }
+    let end = t.len()
+    // Strip trailing quoted cardinality if present before operator
+    if t.byte(end - 1u64) == '"' {
+        let q = end - 1u64
+        while q > 0u64 {
+            q -= 1u64
+            if t.byte(q) == '"' { break }
+        }
+        return first_token(t[0u64..q].trim())
+    }
+    first_token(t)
+}
+
+priv fn after_leading_card(s: str) -> str {
+    let t = s.trim()
+    if t.is_empty() { return "" }
+    if t.byte(0u64) == '"' {
+        let q: u64 = 1u64
+        while q < t.len() && t.byte(q) != '"' { q += 1u64 }
+        if q + 1u64 < t.len() {
+            return first_token(t[q + 1u64..t.len()].trim())
+        }
+        return ""
+    }
+    first_token(t)
+}
+
+/// Parses and lays out a `classDiagram` / `classDiagram-v2` into a `mermaid.Scene`.
+pub fn render_class_scene(src: str, header_line_idx: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let classes: Vec<ClassDef> = []
+    let rels: Vec<ClassRel> = []
+    let in_class: Option<u64> = .None
+    let title: Option<str> = .None
+
+    for idx in (header_line_idx + 1u64)..lines.len() {
+        let raw = lines[idx].trim()
+        if raw.is_empty() || raw.starts_with("%%") { continue }
+
+        if in_class is .Some(c_idx) {
+            if raw == "}" {
+                in_class = .None
+            } else {
+                add_class_member(mut classes, c_idx, raw)
+            }
+            continue
+        }
+
+        if raw.starts_with("direction ") || raw.starts_with("namespace ") || raw == "}" || raw.starts_with("note ") || raw.starts_with("style ") || raw.starts_with("classDef ") {
+            continue
+        }
+        if raw.starts_with("title ") {
+            title = .Some(raw[6u64..raw.len()].trim())
+            continue
+        }
+
+        // Stereotype line: `<<interface>> Name`
+        if raw.starts_with("<<") {
+            let close = try { raw.find(">>")? } catch { std.NotFound { .. } => continue }
+            let stereo = raw[0u64..close + 2u64].clone()
+            let target = first_token(raw[close + 2u64..raw.len()].trim())
+            if !target.is_empty() {
+                let c_idx = ensure_class(mut classes, target)
+                classes[c_idx].stereotype = .Some(move stereo)
+            }
+            continue
+        }
+
+        // `class Name {` or `class Name`
+        if raw.starts_with("class ") {
+            let rest = raw[6u64..raw.len()].trim()
+            let opens_block = rest.ends_with("{")
+            let name_part = if opens_block { rest[0u64..rest.len() - 1u64].trim() } else { rest }
+            let cname = first_token(name_part)
+            if cname.is_empty() {
+                fail DiagramError { message: "line ${idx + 1u64}:1: expected class name after 'class'" }
+            }
+            let c_idx = ensure_class(mut classes, cname)
+            if opens_block {
+                in_class = .Some(c_idx)
+            }
+            continue
+        }
+
+        // Split optional `: label` (only if `:` appears after relationship or as member decl)
+        if find_class_rel_op(raw) is .Some((op_s, op_e, le, re, dashed)) {
+            let lhs_part = raw[0u64..op_s].trim()
+            let rhs_full = raw[op_e..raw.len()].trim()
+            let (rhs_part, lbl) = try {
+                let colon = rhs_full.find(":")?
+                (rhs_full[0u64..colon].trim(), strip_quotes(rhs_full[colon + 1u64..rhs_full.len()]))
+            } catch {
+                std.NotFound { .. } => (rhs_full.clone(), ""),
+            }
+            let left_name = last_token(lhs_part)
+            let right_name = after_leading_card(rhs_part)
+            if !left_name.is_empty() && !right_name.is_empty() {
+                let u = ensure_class(mut classes, left_name)
+                let v = ensure_class(mut classes, right_name)
+                rels.push(ClassRel {
+                    from: u,
+                    to: v,
+                    left_end: le,
+                    right_end: re,
+                    dashed,
+                    label: move lbl,
+                })
+            }
+            continue
+        }
+
+        // Inline member declaration: `ClassName : +int id`
+        let colon_opt: Option<u64> = try { .Some(raw.find(":")?) } catch { std.NotFound { .. } => .None }
+        if colon_opt is .Some(cpos) {
+            let cname = first_token(raw[0u64..cpos].trim())
+            let member = raw[cpos + 1u64..raw.len()].trim()
+            if !cname.is_empty() && !member.is_empty() {
+                let c_idx = ensure_class(mut classes, cname)
+                add_class_member(mut classes, c_idx, member)
+            }
+        }
+    }
+
+    if classes.is_empty() {
+        fail DiagramError { message: "classDiagram has no classes" }
+    }
+
+    // 1. Measure every class box
+    let pad_x: f32 = 16.0f32
+    let title_pt = style.font_pt + 1.0f32
+    let mem_pt = style.edge_font_pt
+    let row_h = mem_pt + 8.0f32
+
+    for c in mut classes {
+        let w = std.f32.max(132.0f32, est_text_w(c.name, title_pt) + pad_x * 2.0f32)
+        if c.stereotype is .Some(st) {
+            w = std.f32.max(w, est_text_w(st, mem_pt) + pad_x * 2.0f32)
+        }
+        for fi in 0u64..c.fields.len() {
+            w = std.f32.max(w, est_text_w(c.fields[fi], mem_pt) + pad_x * 2.0f32)
+        }
+        for mi in 0u64..c.methods.len() {
+            w = std.f32.max(w, est_text_w(c.methods[mi], mem_pt) + pad_x * 2.0f32)
+        }
+        let header_h: f32 = if c.stereotype is .Some(_) { 48.0f32 } else { 34.0f32 }
+        let fields_h: f32 = if c.fields.is_empty() { 0.0f32 } else { c.fields.len().to_f32() * row_h + 12.0f32 }
+        let methods_h: f32 = if c.methods.is_empty() { 0.0f32 } else { c.methods.len().to_f32() * row_h + 12.0f32 }
+        c.w = w
+        c.header_h = header_h
+        c.fields_h = fields_h
+        c.h = header_h + fields_h + methods_h
+    }
+
+    // 2. Assign topological ranks (parents/sources above children/targets)
+    let n_cls = classes.len()
+    for _pass in 0u64..n_cls {
+        for ri in 0u64..rels.len() {
+            let r = rels[ri]
+            if r.from == r.to { continue }
+            // Parent is on the side with Inheritance/Composition/Aggregation if left_end has it
+            let (parent, child) = if r.left_end == .Inheritance || r.left_end == .Composition || r.left_end == .Aggregation || r.left_end == .Arrow {
+                (r.from, r.to)
+            } else if r.right_end == .Inheritance {
+                (r.to, r.from)
+            } else {
+                (r.from, r.to)
+            }
+            if classes[child].rank <= classes[parent].rank && classes[parent].rank + 1u32 < n_cls.to_u32() {
+                classes[child].rank = classes[parent].rank + 1u32
+            }
+        }
+    }
+
+    let max_rank: u32 = 0u32
+    for i in 0u64..n_cls {
+        if classes[i].rank > max_rank { max_rank = classes[i].rank }
+    }
+
+    // 3. Position ranks centered horizontally
+    let margin: f32 = style.padding + 8.0f32
+    let gap_x: f32 = 44.0f32
+    let gap_y: f32 = 64.0f32
+    let title_offset: f32 = if title is .Some(_) { 32.0f32 } else { 0.0f32 }
+
+    let rank_widths: Vec<f32> = Vec.filled((max_rank + 1u32).to_u64(), 0.0f32)
+    let rank_heights: Vec<f32> = Vec.filled((max_rank + 1u32).to_u64(), 0.0f32)
+    let rank_counts: Vec<u64> = Vec.filled((max_rank + 1u32).to_u64(), 0u64)
+
+    for i in 0u64..n_cls {
+        let rk = classes[i].rank.to_u64()
+        if rank_counts[rk] > 0u64 { rank_widths[rk] += gap_x }
+        rank_widths[rk] += classes[i].w
+        rank_heights[rk] = std.f32.max(rank_heights[rk], classes[i].h)
+        rank_counts[rk] += 1u64
+    }
+
+    let max_row_w: f32 = 0.0f32
+    for rk in 0u64..rank_widths.len() {
+        max_row_w = std.f32.max(max_row_w, rank_widths[rk])
+    }
+
+    let cur_y = margin + title_offset
+    for rk in 0u64..rank_widths.len() {
+        if rank_counts[rk] == 0u64 { continue }
+        let cur_x = margin + (max_row_w - rank_widths[rk]) * 0.5f32
+        for i in 0u64..n_cls {
+            if classes[i].rank.to_u64() != rk { continue }
+            classes[i].x = cur_x
+            classes[i].y = cur_y + (rank_heights[rk] - classes[i].h) * 0.5f32
+            cur_x += classes[i].w + gap_x
+        }
+        cur_y += rank_heights[rk] + gap_y
+    }
+
+    let total_w = max_row_w + margin * 2.0f32
+    let total_h = cur_y - gap_y + margin
+
+    // 4. Emit vector Scene
+    let sc = mermaid.Scene {
+        title: title.clone(),
+        width: total_w,
+        height: total_h,
+    }
+
+    if title is .Some(t) {
+        scene_label(mut sc, t, 0.0f32, margin * 0.5f32, total_w, 24.0f32, mermaid.FontSpec { size_pt: style.title_font_pt, weight: 700u16 }, .Center, style.text)
+    }
+
+    let header_tint = blend_rgba(style.node_fill, style.node_border, 0.14f32)
+
+    // Draw class cards
+    for i in 0u64..n_cls {
+        let c = classes[i]
+        scene_rect_fill(mut sc, c.x, c.y, c.w, c.h, 6.0f32, .Rounded, style.node_fill, 2u8)
+        scene_rect_fill(mut sc, c.x, c.y, c.w, c.header_h, 6.0f32, .Rounded, header_tint, 2u8)
+        scene_box_outline(mut sc, c.x, c.y, c.w, c.h, 6.0f32, style.node_border, style.stroke_width, 2u8)
+
+        if c.stereotype is .Some(st) {
+            scene_label(mut sc, st, c.x, c.y + 4.0f32, c.w, 16.0f32, mermaid.FontSpec { size_pt: mem_pt - 1.0f32, weight: 400u16, italic: true }, .Center, style.muted)
+            scene_label(mut sc, c.name, c.x, c.y + 20.0f32, c.w, 24.0f32, mermaid.FontSpec { size_pt: title_pt, weight: 700u16 }, .Center, style.text)
+        } else {
+            scene_label(mut sc, c.name, c.x, c.y, c.w, c.header_h, mermaid.FontSpec { size_pt: title_pt, weight: 700u16 }, .Center, style.text)
+        }
+
+        let cy = c.y + c.header_h
+        if !c.fields.is_empty() {
+            scene_line(mut sc, c.x, cy, c.x + c.w, cy, style.node_border, 1.0f32, 0.0f32, 2u8)
+            for fi in 0u64..c.fields.len() {
+                let ly = cy + 6.0f32 + fi.to_f32() * row_h
+                scene_label(mut sc, c.fields[fi], c.x + pad_x, ly, c.w - pad_x * 2.0f32, row_h, mermaid.FontSpec { size_pt: mem_pt, weight: 400u16, mono: true }, .Left, style.text)
+            }
+            cy += c.fields_h
+        }
+        if !c.methods.is_empty() {
+            scene_line(mut sc, c.x, cy, c.x + c.w, cy, style.node_border, 1.0f32, 0.0f32, 2u8)
+            for mi in 0u64..c.methods.len() {
+                let ly = cy + 6.0f32 + mi.to_f32() * row_h
+                scene_label(mut sc, c.methods[mi], c.x + pad_x, ly, c.w - pad_x * 2.0f32, row_h, mermaid.FontSpec { size_pt: mem_pt, weight: 400u16, mono: true }, .Left, style.text)
+            }
+        }
+    }
+
+    // Spread multiple vertical connections along each class box's top/bottom border so arrowheads never stack
+    let top_totals: Vec<u64> = Vec.filled(n_cls, 0u64)
+    let bot_totals: Vec<u64> = Vec.filled(n_cls, 0u64)
+    for ri in 0u64..rels.len() {
+        let r = rels[ri]
+        let a = classes[r.from]
+        let b = classes[r.to]
+        let acx = a.x + a.w * 0.5f32; let acy = a.y + a.h * 0.5f32
+        let bcx = b.x + b.w * 0.5f32; let bcy = b.y + b.h * 0.5f32
+        if std.f32.abs(bcy - acy) >= std.f32.abs(bcx - acx) * 0.45f32 {
+            if bcy >= acy {
+                bot_totals[r.from] += 1u64
+                top_totals[r.to] += 1u64
+            } else {
+                top_totals[r.from] += 1u64
+                bot_totals[r.to] += 1u64
+            }
+        }
+    }
+    let top_seen: Vec<u64> = Vec.filled(n_cls, 0u64)
+    let bot_seen: Vec<u64> = Vec.filled(n_cls, 0u64)
+
+    // Draw relationships
+    for ri in 0u64..rels.len() {
+        let r = rels[ri]
+        let a = classes[r.from]
+        let b = classes[r.to]
+        let acx = a.x + a.w * 0.5f32
+        let acy = a.y + a.h * 0.5f32
+        let bcx = b.x + b.w * 0.5f32
+        let bcy = b.y + b.h * 0.5f32
+
+        let (sx, sy, ex, ey) = if std.f32.abs(bcy - acy) >= std.f32.abs(bcx - acx) * 0.45f32 {
+            if bcy >= acy {
+                let s_slot = bot_seen[r.from]; bot_seen[r.from] += 1u64
+                let e_slot = top_seen[r.to]; top_seen[r.to] += 1u64
+                let sx_p = spread_port_x(a.x, a.w, s_slot, bot_totals[r.from])
+                let ex_p = spread_port_x(b.x, b.w, e_slot, top_totals[r.to])
+                (sx_p, a.y + a.h, ex_p, b.y)
+            } else {
+                let s_slot = top_seen[r.from]; top_seen[r.from] += 1u64
+                let e_slot = bot_seen[r.to]; bot_seen[r.to] += 1u64
+                let sx_p = spread_port_x(a.x, a.w, s_slot, top_totals[r.from])
+                let ex_p = spread_port_x(b.x, b.w, e_slot, bot_totals[r.to])
+                (sx_p, a.y, ex_p, b.y + b.h)
+            }
+        } else if bcx >= acx {
+            (a.x + a.w, acy, b.x, bcy)
+        } else {
+            (a.x, acy, b.x + b.w, bcy)
+        }
+
+        let dash: f32 = if r.dashed { 8.0f32 } else { 0.0f32 }
+        let mx = (sx + ex) * 0.5f32
+        let my = (sy + ey) * 0.5f32
+        scene_line(mut sc, sx, sy, ex, ey, style.line, style.stroke_width, dash, 1u8)
+
+        draw_class_end(mut sc, sx, sy, ex, ey, r.left_end, style)
+        draw_class_end(mut sc, ex, ey, sx, sy, r.right_end, style)
+
+        if !r.label.is_empty() {
+            scene_edge_pill(mut sc, r.label, mx, my, style)
+        }
+    }
+
+    sc
+}
+
+priv fn spread_port_x(box_x: f32, box_w: f32, slot: u64, total: u64) -> f32 {
+    if total <= 1u64 { return box_x + box_w * 0.5f32 }
+    let span = std.f32.min(box_w * 0.64f32, (total - 1u64).to_f32() * 28.0f32)
+    let start = box_x + (box_w - span) * 0.5f32
+    start + span * (slot.to_f32() / (total - 1u64).to_f32())
+}
+
+priv fn draw_class_end(mut sc: mermaid.Scene, tip_x: f32, tip_y: f32, from_x: f32, from_y: f32, end: ClassEnd, style: mermaid.Style) {
+    match end {
+        .None => (),
+        .Arrow => scene_arrow_tri(mut sc, tip_x, tip_y, from_x, from_y, 10.0f32, 5.0f32, style.line, false, style.surface, 3u8),
+        .Inheritance => scene_arrow_tri(mut sc, tip_x, tip_y, from_x, from_y, 12.0f32, 6.5f32, style.line, true, style.surface, 3u8),
+        .Composition => scene_arrow_diamond(mut sc, tip_x, tip_y, from_x, from_y, 14.0f32, 5.5f32, style.line, false, style.surface, 3u8),
+        .Aggregation => scene_arrow_diamond(mut sc, tip_x, tip_y, from_x, from_y, 14.0f32, 5.5f32, style.line, true, style.surface, 3u8),
+    }
+}

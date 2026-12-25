@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+          - os: macos-15
+            target: macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine tag
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Blood v0.0.23
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/anomalyco/blood/dev/tools/install/install.sh | sh -s -- --version 0.0.23
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Verify & build release binary
+        shell: bash
+        run: |
+          blood --version
+          blood pkg fetch
+          blood check
+          blood lint
+          blood test
+          blood build --release --lto thin bmmdc.main -o ./bmmdc
+          ./bmmdc --version
+          ./bmmdc -i fixtures --check
+          python3 bench/verify_parity.py
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          mkdir -p dist
+          ARCHIVE="bmmdc-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.tar.gz"
+          tar -czf "dist/${ARCHIVE}" bmmdc LICENSE README.md
+          (cd dist && (sha256sum "${ARCHIVE}" || shasum -a 256 "${ARCHIVE}") > "${ARCHIVE}.sha256")
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-all
+          merge-multiple: true
+
+      - name: Combine checksums and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          cd dist-all
+          cat *.sha256 | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" bmmdc-*.tar.gz SHA256SUMS.txt --clobber
+          else
+            gh release create "${TAG}" bmmdc-*.tar.gz SHA256SUMS.txt \
+              --title "bmmdc ${TAG}" \
+              --generate-notes
+          fi

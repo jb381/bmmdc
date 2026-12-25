@@ -1,7 +1,7 @@
 /// Drop-in `mmdc` CLI argument parser and help text.
 namespace bmmdc
 
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.2.0"
 
 @derive(Copy, Eq, Show)
 pub enum OutputFormat {

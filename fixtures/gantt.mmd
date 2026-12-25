@@ -1,0 +1,17 @@
+gantt
+    title bmmdc v0.2.0 Release Schedule
+    dateFormat YYYY-MM-DD
+
+    section Core Engine
+    SVG 1.1 & SIMD PNG Backends :done, core1, 2026-12-20, 3d
+    Native Vector PDF 1.7 Writer :done, core2, after core1, 2d
+    20-Diagram Parity Suite :done, core3, after core2, 1d
+
+    section Diagram Expansion
+    Class Diagram Engine :active, cls1, after core3, 2d
+    ER Diagram Engine :active, er1, after core3, 2d
+    Gantt Timeline Engine :crit, gnt1, after cls1, 2d
+
+    section Distribution
+    macOS arm64 + Linux Release CI :rel1, after gnt1, 1d
+    v0.2.0 Tag & Release :milestone, m1, after rel1, 0d

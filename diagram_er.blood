@@ -1,0 +1,453 @@
+/// Pure-Blood `erDiagram` (Entity-Relationship) parser, grid layout, and `mermaid.Scene` builder.
+namespace bmmdc
+
+@derive(Copy, Eq, Show)
+priv enum ErCard {
+    OnlyOne
+    ZeroOrOne
+    OneOrMore
+    ZeroOrMore
+}
+
+priv struct ErAttr {
+    priv ty: str
+    priv name: str
+    priv key: str
+}
+
+priv struct ErEntity {
+    priv name: str
+    priv attrs: Vec<ErAttr> = []
+    priv rank: u32 = 0u32
+    priv x: f32 = 0.0f32
+    priv y: f32 = 0.0f32
+    priv w: f32 = 160.0f32
+    priv h: f32 = 38.0f32
+    priv col_type_w: f32 = 44.0f32
+    priv col_name_w: f32 = 64.0f32
+}
+
+priv struct ErRel {
+    priv from: u64
+    priv to: u64
+    priv left_card: ErCard
+    priv right_card: ErCard
+    priv dashed: bool
+    priv label: str
+}
+
+priv fn ensure_entity(mut entities: Vec<ErEntity>, name_in: str) -> u64 {
+    let name = strip_quotes(name_in)
+    for i in 0u64..entities.len() {
+        if entities[i].name == name { return i }
+    }
+    let idx = entities.len()
+    entities.push(ErEntity { name: move name })
+    idx
+}
+
+priv fn parse_left_card(s: str) -> Option<ErCard> {
+    if s == "||" { .Some(.OnlyOne) }
+    else if s == "|o" || s == "o|" { .Some(.ZeroOrOne) }
+    else if s == "}|" || s == "|{" { .Some(.OneOrMore) }
+    else if s == "}o" || s == "o{" { .Some(.ZeroOrMore) }
+    else { .None }
+}
+
+priv fn parse_right_card(s: str) -> Option<ErCard> {
+    if s == "||" { .Some(.OnlyOne) }
+    else if s == "o|" || s == "|o" { .Some(.ZeroOrOne) }
+    else if s == "|{" || s == "}|" { .Some(.OneOrMore) }
+    else if s == "o{" || s == "}o" { .Some(.ZeroOrMore) }
+    else { .None }
+}
+
+priv fn find_er_rel(line: str) -> Option<(u64, u64, ErCard, ErCard, bool)> {
+    // Look for `--` or `..` flanked by 2-char cardinality markers (e.g. `||--o{`, `}|..||`)
+    let n = line.len()
+    if n < 6u64 { return .None }
+    for i in 2u64..(n - 3u64) {
+        let b0 = line.byte(i)
+        let b1 = line.byte(i + 1u64)
+        let is_solid = b0 == '-' && b1 == '-'
+        let is_dashed = b0 == '.' && b1 == '.'
+        if !is_solid && !is_dashed { continue }
+        let lc_str = line[i - 2u64..i].clone()
+        let rc_str = line[i + 2u64..i + 4u64].clone()
+        match (parse_left_card(lc_str), parse_right_card(rc_str)) {
+            (.Some(lc), .Some(rc)) => return .Some((i - 2u64, i + 4u64, lc, rc, is_dashed)),
+            _ => (),
+        }
+    }
+    .None
+}
+
+priv fn parse_er_attr(raw: str) -> Option<ErAttr> {
+    let t = raw.trim()
+    if t.is_empty() || t.starts_with("%%") { return .None }
+    // Split tokens ignoring quoted comments
+    let tokens: Vec<str> = []
+    let i: u64 = 0u64
+    let n = t.len()
+    while i < n {
+        while i < n && (t.byte(i) == ' ' || t.byte(i) == '\t') { i += 1u64 }
+        if i >= n { break }
+        if t.byte(i) == '"' {
+            // Skip trailing quoted comment
+            break
+        }
+        let s = i
+        while i < n && t.byte(i) != ' ' && t.byte(i) != '\t' { i += 1u64 }
+        tokens.push(t[s..i].clone())
+    }
+    if tokens.len() < 2u64 { return .None }
+    let key = if tokens.len() >= 3u64 { tokens[2u64].replace(",", " ") } else { "" }
+    .Some(ErAttr {
+        ty: tokens[0u64].clone(),
+        name: tokens[1u64].clone(),
+        key: move key,
+    })
+}
+
+/// Parses and lays out an `erDiagram` into a `mermaid.Scene`.
+pub fn render_er_scene(src: str, header_line_idx: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let entities: Vec<ErEntity> = []
+    let rels: Vec<ErRel> = []
+    let in_entity: Option<u64> = .None
+
+    for idx in (header_line_idx + 1u64)..lines.len() {
+        let raw = lines[idx].trim()
+        if raw.is_empty() || raw.starts_with("%%") { continue }
+
+        if in_entity is .Some(e_idx) {
+            if raw == "}" {
+                in_entity = .None
+            } else if parse_er_attr(raw) is .Some(attr) {
+                entities[e_idx].attrs.push(move attr)
+            }
+            continue
+        }
+
+        if raw.ends_with("{") {
+            let name_part = raw[0u64..raw.len() - 1u64].trim()
+            if !name_part.is_empty() {
+                let e_idx = ensure_entity(mut entities, name_part)
+                in_entity = .Some(e_idx)
+            }
+            continue
+        }
+
+        if find_er_rel(raw) is .Some((op_s, op_e, lc, rc, dashed)) {
+            let lhs = raw[0u64..op_s].trim()
+            let rhs_full = raw[op_e..raw.len()].trim()
+            let (rhs, lbl) = try {
+                let colon = rhs_full.find(":")?
+                (rhs_full[0u64..colon].trim(), strip_quotes(rhs_full[colon + 1u64..rhs_full.len()]))
+            } catch {
+                std.NotFound { .. } => (rhs_full.clone(), ""),
+            }
+            if !lhs.is_empty() && !rhs.is_empty() {
+                let u = ensure_entity(mut entities, lhs)
+                let v = ensure_entity(mut entities, rhs)
+                rels.push(ErRel {
+                    from: u,
+                    to: v,
+                    left_card: lc,
+                    right_card: rc,
+                    dashed,
+                    label: move lbl,
+                })
+            }
+        }
+    }
+
+    if entities.is_empty() {
+        fail DiagramError { message: "erDiagram has no entities" }
+    }
+
+    // 1. Measure every entity card
+    let header_h: f32 = 34.0f32
+    let row_h: f32 = 22.0f32
+    let pad_x: f32 = 14.0f32
+    let col_gap: f32 = 14.0f32
+    let title_pt = style.font_pt + 0.5f32
+    let attr_pt = style.edge_font_pt
+
+    for e in mut entities {
+        measure_entity(mut e, title_pt, attr_pt, header_h, row_h, pad_x, col_gap)
+    }
+
+    // 2. Assign layered ranks (left-to-right), pulling pure-source roots adjacent to their nearest target
+    let n_ent = entities.len()
+    let has_incoming: Vec<bool> = Vec.filled(n_ent, false)
+    for ri in 0u64..rels.len() {
+        if rels[ri].from != rels[ri].to {
+            has_incoming[rels[ri].to] = true
+        }
+    }
+    for _pass in 0u64..n_ent {
+        for ri in 0u64..rels.len() {
+            let r = rels[ri]
+            if r.from == r.to { continue }
+            if entities[r.to].rank <= entities[r.from].rank && entities[r.from].rank + 1u32 < n_ent.to_u32() {
+                entities[r.to].rank = entities[r.from].rank + 1u32
+            }
+        }
+    }
+    // Pull root entities (no incoming edges) right up to (min_outgoing_target_rank - 1) to avoid long cross-rank crossings
+    for i in 0u64..n_ent {
+        if has_incoming[i] { continue }
+        let min_tgt: Option<u32> = .None
+        for ri in 0u64..rels.len() {
+            if rels[ri].from == i && rels[ri].to != i {
+                let tr = entities[rels[ri].to].rank
+                min_tgt = match min_tgt {
+                    .None => .Some(tr),
+                    .Some(cur) => .Some(if tr < cur { tr } else { cur }),
+                }
+            }
+        }
+        if min_tgt is .Some(tr) && tr > 1u32 {
+            entities[i].rank = tr - 1u32
+        }
+    }
+
+    let max_rank: u32 = 0u32
+    for i in 0u64..n_ent {
+        if entities[i].rank > max_rank { max_rank = entities[i].rank }
+    }
+
+    let margin: f32 = style.padding + 10.0f32
+    let gap_x: f32 = 96.0f32
+    let gap_y: f32 = 52.0f32
+
+    // Place ranks left-to-right (looks great for wide ER schemas!)
+    let col_widths: Vec<f32> = Vec.filled((max_rank + 1u32).to_u64(), 0.0f32)
+    let col_heights: Vec<f32> = Vec.filled((max_rank + 1u32).to_u64(), 0.0f32)
+    let col_counts: Vec<u64> = Vec.filled((max_rank + 1u32).to_u64(), 0u64)
+
+    for i in 0u64..n_ent {
+        let rk = entities[i].rank.to_u64()
+        if col_counts[rk] > 0u64 { col_heights[rk] += gap_y }
+        col_heights[rk] += entities[i].h
+        col_widths[rk] = std.f32.max(col_widths[rk], entities[i].w)
+        col_counts[rk] += 1u64
+    }
+
+    let max_col_h: f32 = 0.0f32
+    for rk in 0u64..col_heights.len() {
+        max_col_h = std.f32.max(max_col_h, col_heights[rk])
+    }
+
+    let cur_x = margin
+    for rk in 0u64..col_widths.len() {
+        if col_counts[rk] == 0u64 { continue }
+        let cur_y = margin + (max_col_h - col_heights[rk]) * 0.5f32
+        for i in 0u64..n_ent {
+            if entities[i].rank.to_u64() != rk { continue }
+            entities[i].x = cur_x + (col_widths[rk] - entities[i].w) * 0.5f32
+            entities[i].y = cur_y
+            cur_y += entities[i].h + gap_y
+        }
+        cur_x += col_widths[rk] + gap_x
+    }
+
+    let total_w = cur_x - gap_x + margin
+    let total_h = max_col_h + margin * 2.0f32
+
+    let sc = mermaid.Scene {
+        width: total_w,
+        height: total_h,
+    }
+
+    let header_tint = blend_rgba(style.node_fill, style.node_border, 0.16f32)
+    let alt_row = blend_rgba(style.node_fill, style.surface, 0.45f32)
+    let badge_bg = blend_rgba(style.node_border, style.surface, 0.78f32)
+
+    // Draw entity tables
+    for i in 0u64..n_ent {
+        let e = entities[i]
+        scene_rect_fill(mut sc, e.x, e.y, e.w, e.h, 6.0f32, .Rounded, style.node_fill, 2u8)
+        scene_rect_fill(mut sc, e.x, e.y, e.w, header_h, 6.0f32, .Rounded, header_tint, 2u8)
+        scene_label(mut sc, e.name, e.x, e.y, e.w, header_h, mermaid.FontSpec { size_pt: title_pt, weight: 700u16 }, .Center, style.text)
+
+        if !e.attrs.is_empty() {
+            scene_line(mut sc, e.x, e.y + header_h, e.x + e.w, e.y + header_h, style.node_border, 1.0f32, 0.0f32, 2u8)
+            for ai in 0u64..e.attrs.len() {
+                let a = e.attrs[ai]
+                let ry = e.y + header_h + 5.0f32 + ai.to_f32() * row_h
+                if (ai & 1u64) == 1u64 {
+                    scene_rect_fill(mut sc, e.x + 1.0f32, ry, e.w - 2.0f32, row_h, 0.0f32, .Sharp, alt_row, 2u8)
+                }
+                scene_label(mut sc, a.ty, e.x + pad_x, ry, e.col_type_w, row_h, mermaid.FontSpec { size_pt: attr_pt, weight: 400u16, mono: true }, .Left, style.muted)
+                let nx = e.x + pad_x + e.col_type_w + col_gap
+                scene_label(mut sc, a.name, nx, ry, e.col_name_w, row_h, mermaid.FontSpec { size_pt: attr_pt, weight: 400u16, mono: true }, .Left, style.text)
+                if !a.key.is_empty() {
+                    let kw = est_text_w(a.key, attr_pt - 1.0f32) + 8.0f32
+                    let kx = e.x + e.w - pad_x - kw
+                    scene_rect_fill(mut sc, kx, ry + 3.0f32, kw, row_h - 6.0f32, 3.0f32, .Rounded, badge_bg, 2u8)
+                    scene_label(mut sc, a.key, kx, ry + 3.0f32, kw, row_h - 6.0f32, mermaid.FontSpec { size_pt: attr_pt - 1.5f32, weight: 700u16, mono: true }, .Center, style.node_border)
+                }
+            }
+        }
+        scene_box_outline(mut sc, e.x, e.y, e.w, e.h, 6.0f32, style.node_border, style.stroke_width, 2u8)
+    }
+
+    // Spread incoming horizontal ports slightly so multiple edges into the same entity never stack
+    let left_totals: Vec<u64> = Vec.filled(n_ent, 0u64)
+    for ri in 0u64..rels.len() {
+        let r = rels[ri]
+        let a = entities[r.from]; let b = entities[r.to]
+        if a.x < b.x { left_totals[r.to] += 1u64 }
+    }
+    let left_seen: Vec<u64> = Vec.filled(n_ent, 0u64)
+
+    // Draw crow's-foot relationships
+    for ri in 0u64..rels.len() {
+        let r = rels[ri]
+        let a = entities[r.from]
+        let b = entities[r.to]
+        let acx = a.x + a.w * 0.5f32
+        let acy = a.y + a.h * 0.5f32
+        let bcx = b.x + b.w * 0.5f32
+        let bcy = b.y + b.h * 0.5f32
+
+        let (sx, sy, ex, ey) = if std.f32.abs(bcx - acx) >= std.f32.abs(bcy - acy) * 0.6f32 {
+            if bcx >= acx {
+                let slot = left_seen[r.to]; left_seen[r.to] += 1u64
+                let ey_p = spread_er_port_y(b.y, b.h, slot, left_totals[r.to])
+                (a.x + a.w, acy, b.x, ey_p)
+            } else {
+                (a.x, acy, b.x + b.w, bcy)
+            }
+        } else if bcy >= acy {
+            (acx, a.y + a.h, bcx, b.y)
+        } else {
+            (acx, a.y, bcx, b.y + b.h)
+        }
+
+        let dash: f32 = if r.dashed { 7.0f32 } else { 0.0f32 }
+        let rank_diff = if b.rank > a.rank { b.rank - a.rank } else { a.rank - b.rank }
+        if rank_diff > 1u32 {
+            // Curve cleanly beneath intermediate columns
+            let ctrl_x = (sx + ex) * 0.5f32
+            let ctrl_y = total_h - margin * 0.35f32
+            scene_quad(mut sc, sx, sy, ctrl_x, ctrl_y, ex, ey, style.line, style.stroke_width, dash, 1u8)
+            draw_er_card(mut sc, sx, sy, ctrl_x, ctrl_y, r.left_card, style)
+            draw_er_card(mut sc, ex, ey, ctrl_x, ctrl_y, r.right_card, style)
+            if !r.label.is_empty() {
+                let lx = 0.25f32 * sx + 0.5f32 * ctrl_x + 0.25f32 * ex
+                let ly = 0.25f32 * sy + 0.5f32 * ctrl_y + 0.25f32 * ey
+                scene_edge_pill(mut sc, r.label, lx, ly, style)
+            }
+        } else {
+            scene_line(mut sc, sx, sy, ex, ey, style.line, style.stroke_width, dash, 1u8)
+            draw_er_card(mut sc, sx, sy, ex, ey, r.left_card, style)
+            draw_er_card(mut sc, ex, ey, sx, sy, r.right_card, style)
+            if !r.label.is_empty() {
+                scene_edge_pill(mut sc, r.label, (sx + ex) * 0.5f32, (sy + ey) * 0.5f32, style)
+            }
+        }
+    }
+
+    sc
+}
+
+priv fn measure_entity(
+    mut e: ErEntity,
+    title_pt: f32,
+    attr_pt: f32,
+    header_h: f32,
+    row_h: f32,
+    pad_x: f32,
+    col_gap: f32,
+) {
+    let tw_max: f32 = 36.0f32
+    let nw_max: f32 = 54.0f32
+    let kw_max: f32 = 0.0f32
+    for ai in 0u64..e.attrs.len() {
+        tw_max = std.f32.max(tw_max, est_text_w(e.attrs[ai].ty, attr_pt))
+        nw_max = std.f32.max(nw_max, est_text_w(e.attrs[ai].name, attr_pt))
+        if !e.attrs[ai].key.is_empty() {
+            kw_max = std.f32.max(kw_max, est_text_w(e.attrs[ai].key, attr_pt - 1.0f32) + 10.0f32)
+        }
+    }
+    let body_w = if e.attrs.is_empty() {
+        0.0f32
+    } else {
+        pad_x * 2.0f32 + tw_max + col_gap + nw_max + (if kw_max > 0.0f32 { col_gap + kw_max } else { 0.0f32 })
+    }
+    let header_w = est_text_w(e.name, title_pt) + pad_x * 2.0f32
+    e.col_type_w = tw_max
+    e.col_name_w = nw_max
+    e.w = std.f32.max(144.0f32, std.f32.max(header_w, body_w))
+    e.h = header_h + (if e.attrs.is_empty() { 0.0f32 } else { e.attrs.len().to_f32() * row_h + 10.0f32 })
+}
+
+priv fn spread_er_port_y(box_y: f32, box_h: f32, slot: u64, total: u64) -> f32 {
+    if total <= 1u64 { return box_y + box_h * 0.5f32 }
+    let usable_top = box_y + 38.0f32
+    let usable_h = std.f32.max(16.0f32, box_h - 52.0f32)
+    usable_top + usable_h * (slot.to_f32() / (total - 1u64).to_f32())
+}
+
+priv fn draw_er_card(mut sc: mermaid.Scene, tip_x: f32, tip_y: f32, from_x: f32, from_y: f32, card: ErCard, style: mermaid.Style) {
+    let dx = from_x - tip_x
+    let dy = from_y - tip_y
+    let d = std.f32.sqrt(dx * dx + dy * dy)
+    if d < 0.001f32 { return }
+    let ux = dx / d
+    let uy = dy / d
+    let px = -uy
+    let py = ux
+
+    let p1x = tip_x + ux * 6.0f32
+    let p1y = tip_y + uy * 6.0f32
+    let p2x = tip_x + ux * 13.0f32
+    let p2y = tip_y + uy * 13.0f32
+
+    match card {
+        .OnlyOne => {
+            scene_line(mut sc, p1x + px * 6.0f32, p1y + py * 6.0f32, p1x - px * 6.0f32, p1y - py * 6.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+            scene_line(mut sc, p2x + px * 6.0f32, p2y + py * 6.0f32, p2x - px * 6.0f32, p2y - py * 6.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+        },
+        .ZeroOrOne => {
+            scene_line(mut sc, p1x + px * 6.0f32, p1y + py * 6.0f32, p1x - px * 6.0f32, p1y - py * 6.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+            let cx = tip_x + ux * 15.0f32
+            let cy = tip_y + uy * 15.0f32
+            scene_rect_fill(mut sc, cx - 4.0f32, cy - 4.0f32, 8.0f32, 8.0f32, 4.0f32, .Circle, style.surface, 3u8)
+            sc.strokes.push(mermaid.Stroke {
+                p0: mermaid.Pt { x: cx, y: cy },
+                ctrl: mermaid.Pt { x: 0.0f32, y: std.f32.TAU },
+                p1: mermaid.Pt { x: 4.0f32, y: 0.0f32 },
+                color: style.line,
+                width: 1.5f32,
+                kind: .Arc,
+                layer: 3u8,
+            })
+        },
+        .OneOrMore => {
+            // Crow's foot prongs fanning to box border + bar behind
+            scene_line(mut sc, p2x, p2y, tip_x + px * 7.0f32, tip_y + py * 7.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+            scene_line(mut sc, p2x, p2y, tip_x - px * 7.0f32, tip_y - py * 7.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+            scene_line(mut sc, p2x + px * 6.0f32, p2y + py * 6.0f32, p2x - px * 6.0f32, p2y - py * 6.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+        },
+        .ZeroOrMore => {
+            scene_line(mut sc, p2x, p2y, tip_x + px * 7.0f32, tip_y + py * 7.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+            scene_line(mut sc, p2x, p2y, tip_x - px * 7.0f32, tip_y - py * 7.0f32, style.line, 1.5f32, 0.0f32, 3u8)
+            let cx = tip_x + ux * 18.0f32
+            let cy = tip_y + uy * 18.0f32
+            scene_rect_fill(mut sc, cx - 4.0f32, cy - 4.0f32, 8.0f32, 8.0f32, 4.0f32, .Circle, style.surface, 3u8)
+            sc.strokes.push(mermaid.Stroke {
+                p0: mermaid.Pt { x: cx, y: cy },
+                ctrl: mermaid.Pt { x: 0.0f32, y: std.f32.TAU },
+                p1: mermaid.Pt { x: 4.0f32, y: 0.0f32 },
+                color: style.line,
+                width: 1.5f32,
+                kind: .Arc,
+                layer: 3u8,
+            })
+        },
+    }
+}

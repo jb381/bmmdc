@@ -1,0 +1,317 @@
+/// Pure-Blood `gantt` chart parser, calendar timeline layout, and `mermaid.Scene` builder.
+namespace bmmdc
+
+priv struct GanttTask {
+    priv name: str
+    priv section_idx: u64
+    priv id: str
+    priv start_day: i64
+    priv end_day: i64
+    priv is_done: bool
+    priv is_active: bool
+    priv is_crit: bool
+    priv is_milestone: bool
+}
+
+/// Howard Hinnant's proleptic Gregorian civil-date to days-since-epoch conversion.
+priv fn days_from_civil(y_in: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2i64 { y_in - 1i64 } else { y_in }
+    let era = if y >= 0i64 { y / 400i64 } else { (y - 399i64) / 400i64 }
+    let yoe = y - era * 400i64
+    let mp = m + (if m > 2i64 { -3i64 } else { 9i64 })
+    let doy = (153i64 * mp + 2i64) / 5i64 + d - 1i64
+    let doe = yoe * 365i64 + yoe / 4i64 - yoe / 100i64 + doy
+    era * 146097i64 + doe - 719468i64
+}
+
+priv fn civil_from_days(z_in: i64) -> (i64, i64, i64) {
+    let z = z_in + 719468i64
+    let era = if z >= 0i64 { z / 146097i64 } else { (z - 146096i64) / 146097i64 }
+    let doe = z - era * 146097i64
+    let yoe = (doe - doe / 1460i64 + doe / 36524i64 - doe / 146096i64) / 365i64
+    let y = yoe + era * 400i64
+    let doy = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64)
+    let mp = (5i64 * doy + 2i64) / 153i64
+    let d = doy - (153i64 * mp + 2i64) / 5i64 + 1i64
+    let m = mp + (if mp < 10i64 { 3i64 } else { -9i64 })
+    let yr = if m <= 2i64 { y + 1i64 } else { y }
+    (yr, m, d)
+}
+
+priv fn format_mm_dd(day_num: i64) -> str {
+    let (_, m, d) = civil_from_days(day_num)
+    let out = std.bytes.Bytes.with_capacity(6u64)
+    if m < 10i64 { out.push_byte('0') }
+    out.push_i64(m)
+    out.push_byte('-')
+    if d < 10i64 { out.push_byte('0') }
+    out.push_i64(d)
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+priv fn parse_iso_date(s: str) -> Option<i64> {
+    let parts = s.trim().split("-")
+    if parts.len() != 3u64 { return .None }
+    let y = try { std.num.parse_i64(parts[0u64])? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    let m = try { std.num.parse_i64(parts[1u64])? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    let d = try { std.num.parse_i64(parts[2u64])? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if m < 1i64 || m > 12i64 || d < 1i64 || d > 31i64 { return .None }
+    .Some(days_from_civil(y, m, d))
+}
+
+priv fn parse_duration_days(s: str) -> Option<i64> {
+    let t = to_ascii_lower(s.trim())
+    if t.len() < 2u64 { return .None }
+    let unit = t.byte(t.len() - 1u64)
+    let num_str = t[0u64..t.len() - 1u64].clone()
+    let val = try { std.num.parse_i64(num_str)? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if val < 0i64 { return .None }
+    if unit == 'd' { .Some(val) }
+    else if unit == 'w' { .Some(val * 7i64) }
+    else if unit == 'h' { .Some(std.num.max(1i64, (val + 23i64) / 24i64)) }
+    else if unit == 'm' { .Some(std.num.max(1i64, val / 1440i64)) }
+    else { .None }
+}
+
+priv fn lookup_task_end(tasks: Vec<GanttTask>, id: str) -> Option<i64> {
+    for i in 0u64..tasks.len() {
+        if tasks[i].id == id {
+            return .Some(tasks[i].end_day)
+        }
+    }
+    .None
+}
+
+/// Parses and lays out a `gantt` chart into a `mermaid.Scene`.
+pub fn render_gantt_scene(src: str, header_line_idx: u64, style: mermaid.Style) -> mermaid.Scene fails { DiagramError } {
+    let lines = src.split("\n")
+    let title: Option<str> = .None
+    let sections: Vec<str> = []
+    let tasks: Vec<GanttTask> = []
+    let cur_sec: u64 = 0u64
+    let last_end_day: i64 = days_from_civil(2026i64, 1i64, 1i64)
+
+    for idx in (header_line_idx + 1u64)..lines.len() {
+        let raw = lines[idx].trim()
+        if raw.is_empty() || raw.starts_with("%%") { continue }
+        let lower = to_ascii_lower(raw)
+        if lower.starts_with("dateformat ") || lower.starts_with("axisformat ") || lower.starts_with("excludes ") || lower.starts_with("tickinterval ") || lower.starts_with("todaymarker ") {
+            continue
+        }
+        if lower.starts_with("title ") {
+            title = .Some(raw[6u64..raw.len()].trim())
+            continue
+        }
+        if lower.starts_with("section ") {
+            sections.push(raw[8u64..raw.len()].trim())
+            cur_sec = sections.len() - 1u64
+            continue
+        }
+
+        // Task line: `Task name : meta1, meta2, ...`
+        let colon_opt: Option<u64> = try { .Some(raw.find(":")?) } catch { std.NotFound { .. } => .None }
+        let .Some(cpos) = colon_opt else { continue }
+        let task_name = raw[0u64..cpos].trim()
+        let meta_str = raw[cpos + 1u64..raw.len()].trim()
+        if task_name.is_empty() { continue }
+
+        if sections.is_empty() {
+            sections.push("")
+            cur_sec = 0u64
+        }
+
+        let parts = meta_str.split(",")
+        let is_done = false
+        let is_active = false
+        let is_crit = false
+        let is_milestone = false
+        let task_id = ""
+        let start_opt: Option<i64> = .None
+        let end_opt: Option<i64> = .None
+        let dur_opt: Option<i64> = .None
+
+        for pi in 0u64..parts.len() {
+            let tok = parts[pi].trim()
+            if tok.is_empty() { continue }
+            let tl = to_ascii_lower(tok)
+            if tl == "done" { is_done = true }
+            else if tl == "active" { is_active = true }
+            else if tl == "crit" { is_crit = true }
+            else if tl == "milestone" { is_milestone = true }
+            else if tl.starts_with("after ") {
+                let dep = tok[6u64..tok.len()].trim()
+                if lookup_task_end(tasks, dep) is .Some(dep_end) {
+                    start_opt = .Some(dep_end)
+                }
+            } else if parse_iso_date(tok) is .Some(d) {
+                if start_opt is .None {
+                    start_opt = .Some(d)
+                } else {
+                    end_opt = .Some(d)
+                }
+            } else if parse_duration_days(tok) is .Some(days) {
+                dur_opt = .Some(days)
+            } else if task_id.is_empty() {
+                task_id = tok
+            }
+        }
+
+        let start_day = match start_opt {
+            .Some(d) => d,
+            .None => last_end_day,
+        }
+        let end_day = match end_opt {
+            .Some(e) => std.num.max(start_day, e),
+            .None => match dur_opt {
+                .Some(dur) => start_day + (if is_milestone { 0i64 } else { std.num.max(1i64, dur) }),
+                .None => if is_milestone { start_day } else { start_day + 1i64 },
+            },
+        }
+        last_end_day = end_day
+
+        tasks.push(GanttTask {
+            name: move task_name,
+            section_idx: cur_sec,
+            id: move task_id,
+            start_day,
+            end_day,
+            is_done,
+            is_active,
+            is_crit,
+            is_milestone,
+        })
+    }
+
+    if tasks.is_empty() {
+        fail DiagramError { message: "gantt chart has no tasks" }
+    }
+
+    // 1. Compute timeline bounds
+    let min_day = tasks[0u64].start_day
+    let max_day = tasks[0u64].end_day
+    for i in 1u64..tasks.len() {
+        if tasks[i].start_day < min_day { min_day = tasks[i].start_day }
+        if tasks[i].end_day > max_day { max_day = tasks[i].end_day }
+    }
+    let span_days = std.num.max(1i64, max_day - min_day)
+
+    // 2. Compute layout geometry
+    let margin: f32 = style.padding + 8.0f32
+    let title_h: f32 = if title is .Some(_) { 32.0f32 } else { 0.0f32 }
+    let axis_h: f32 = 28.0f32
+    let row_h: f32 = 30.0f32
+    let bar_h: f32 = 18.0f32
+    let sec_pad: f32 = 6.0f32
+
+    let label_col_w: f32 = 136.0f32
+    for i in 0u64..sections.len() {
+        label_col_w = std.f32.max(label_col_w, est_text_w(sections[i], style.font_pt) + 24.0f32)
+    }
+    for i in 0u64..tasks.len() {
+        label_col_w = std.f32.max(label_col_w, est_text_w(tasks[i].name, style.edge_font_pt) + 28.0f32)
+    }
+    label_col_w = std.f32.min(label_col_w, 260.0f32)
+
+    let chart_w: f32 = std.f32.clamp(span_days.to_f32() * 24.0f32, 460.0f32, 760.0f32)
+    let chart_x = margin + label_col_w
+    let chart_top = margin + title_h + axis_h
+
+    // Compute row positions grouped by section
+    let task_y: Vec<f32> = Vec.filled(tasks.len(), 0.0f32)
+    let sec_y0: Vec<f32> = Vec.filled(sections.len(), 0.0f32)
+    let sec_y1: Vec<f32> = Vec.filled(sections.len(), 0.0f32)
+    let cur_y = chart_top
+
+    for si in 0u64..sections.len() {
+        sec_y0[si] = cur_y
+        let count: u64 = 0u64
+        for ti in 0u64..tasks.len() {
+            if tasks[ti].section_idx != si { continue }
+            if count == 0u64 && !sections[si].is_empty() {
+                cur_y += 24.0f32
+            }
+            task_y[ti] = cur_y
+            cur_y += row_h
+            count += 1u64
+        }
+        if count > 0u64 {
+            cur_y += sec_pad
+        }
+        sec_y1[si] = cur_y
+    }
+
+    let total_w = chart_x + chart_w + margin + 24.0f32
+    let total_h = cur_y + margin
+
+    let sc = mermaid.Scene {
+        title: title.clone(),
+        width: total_w,
+        height: total_h,
+    }
+
+    if title is .Some(t) {
+        scene_label(mut sc, t, 0.0f32, margin * 0.5f32, total_w, 24.0f32, mermaid.FontSpec { size_pt: style.title_font_pt, weight: 700u16 }, .Center, style.text)
+    }
+
+    // Section bands + headers
+    let band_alt = blend_rgba(style.surface, style.cluster_fill, 0.45f32)
+    for si in 0u64..sections.len() {
+        if sec_y1[si] <= sec_y0[si] { continue }
+        if (si & 1u64) == 1u64 {
+            scene_rect_fill(mut sc, margin, sec_y0[si], total_w - margin * 2.0f32, sec_y1[si] - sec_y0[si], 4.0f32, .Rounded, band_alt, 0u8)
+        }
+        if !sections[si].is_empty() {
+            scene_label(mut sc, sections[si], margin + 8.0f32, sec_y0[si] + 2.0f32, label_col_w - 12.0f32, 20.0f32, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 700u16 }, .Left, style.node_border)
+        }
+    }
+
+    // Vertical date gridlines (layer 1 thin rects so they stay cleanly BEHIND layer-2 task bars!) + top axis labels
+    let tick_count: u64 = 6u64
+    let grid_col = blend_rgba(style.surface_border, style.surface, 0.35f32)
+    scene_rect_fill(mut sc, chart_x, chart_top, chart_w, 1.0f32, 0.0f32, .Sharp, style.surface_border, 1u8)
+    for k in 0u64..=tick_count {
+        let frac = k.to_f32() / tick_count.to_f32()
+        let gx = chart_x + frac * chart_w
+        let day_at = min_day + ((span_days.to_f32() * frac) + 0.5f32).to_i64()
+        scene_rect_fill(mut sc, gx - 0.5f32, chart_top, 1.0f32, cur_y - chart_top, 0.0f32, .Sharp, grid_col, 1u8)
+        scene_label(mut sc, format_mm_dd(day_at), gx - 26.0f32, chart_top - axis_h + 4.0f32, 52.0f32, 20.0f32, mermaid.FontSpec { size_pt: 10.0f32, weight: 400u16, mono: true }, .Center, style.muted)
+    }
+
+    // Task bars & milestones
+    let crit_fill = color.from_rgba_u32(0xe11d48ff)
+    let done_fill = blend_rgba(style.node_fill, style.muted, 0.25f32)
+    let active_fill = blend_rgba(style.node_fill, style.node_border, 0.42f32)
+    let normal_fill = blend_rgba(style.node_fill, style.node_border, 0.22f32)
+
+    for ti in 0u64..tasks.len() {
+        let t = tasks[ti]
+        let ry = task_y[ti]
+        let by = ry + (row_h - bar_h) * 0.5f32
+
+        // Left task name
+        scene_label(mut sc, t.name, margin + 12.0f32, ry, label_col_w - 20.0f32, row_h, mermaid.FontSpec { size_pt: style.edge_font_pt, weight: 400u16 }, .Left, style.text)
+
+        let s_frac = (t.start_day - min_day).to_f32() / span_days.to_f32()
+        let e_frac = (t.end_day - min_day).to_f32() / span_days.to_f32()
+        let bx = chart_x + s_frac * chart_w
+
+        if t.is_milestone {
+            let cy = ry + row_h * 0.5f32
+            let m_fill = if t.is_crit { crit_fill } else { style.node_border }
+            scene_diamond(mut sc, bx, cy, 8.0f32, 8.0f32, m_fill, style.text, 1.2f32, 2u8)
+        } else {
+            let bw = std.f32.max(10.0f32, (e_frac - s_frac) * chart_w)
+            let b_fill = if t.is_crit { crit_fill }
+                else if t.is_done { done_fill }
+                else if t.is_active { active_fill }
+                else { normal_fill }
+            let b_border = if t.is_crit { crit_fill }
+                else if t.is_done { style.muted }
+                else { style.node_border }
+            scene_rect_fill(mut sc, bx, by, bw, bar_h, 4.0f32, .Rounded, b_fill, 2u8)
+            scene_box_outline(mut sc, bx, by, bw, bar_h, 4.0f32, b_border, 1.2f32, 2u8)
+        }
+    }
+
+    sc
+}

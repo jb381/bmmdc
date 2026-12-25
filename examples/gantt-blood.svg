@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="758.11" height="446" viewBox="0 0 758.11 446" role="img">
+<title>bmmdc v0.2.0 Release Schedule</title>
+<rect x="0" y="0" width="758.11" height="446" fill="#0c090b" stroke="#3a1820" stroke-width="1"/>
+<rect x="28" y="208" width="702.11" height="120" rx="4" fill="#1b0e11" fill-opacity="0.86"/>
+<rect x="246.11" y="88" width="460" height="1" rx="0" fill="#3a1820"/>
+<rect x="245.61" y="88" width="1" height="330" rx="0" fill="#2f141a"/>
+<rect x="322.28" y="88" width="1" height="330" rx="0" fill="#2f141a"/>
+<rect x="398.94" y="88" width="1" height="330" rx="0" fill="#2f141a"/>
+<rect x="475.61" y="88" width="1" height="330" rx="0" fill="#2f141a"/>
+<rect x="552.28" y="88" width="1" height="330" rx="0" fill="#2f141a"/>
+<rect x="628.94" y="88" width="1" height="330" rx="0" fill="#2f141a"/>
+<rect x="705.61" y="88" width="1" height="330" rx="0" fill="#2f141a"/>
+<rect x="246.11" y="118" width="125.45" height="18" rx="4" fill="#645759"/>
+<rect x="371.56" y="148" width="83.64" height="18" rx="4" fill="#645759"/>
+<rect x="455.2" y="178" width="41.82" height="18" rx="4" fill="#645759"/>
+<rect x="497.02" y="238" width="83.64" height="18" rx="4" fill="#9a1732"/>
+<rect x="497.02" y="268" width="83.64" height="18" rx="4" fill="#9a1732"/>
+<rect x="580.65" y="298" width="83.64" height="18" rx="4" fill="#e11d48"/>
+<rect x="664.29" y="358" width="41.82" height="18" rx="4" fill="#741427"/>
+<path d="M 706.11 389 L 714.11 397 L 706.11 405 Z M 706.11 389 L 706.11 405 L 698.11 397 Z" fill="#e11d48"/>
+<path d="M 250.11 118 L 367.56 118" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 371.56 122 L 371.56 132" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 367.56 136 L 250.11 136" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 246.11 132 L 246.11 122" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 367.56 118 A 4 4 0 0 1 371.56 122" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 371.56 132 A 4 4 0 0 1 367.56 136" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 250.11 136 A 4 4 0 0 1 246.11 132" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 246.11 122 A 4 4 0 0 1 250.11 118" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 375.56 148 L 451.2 148" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 455.2 152 L 455.2 162" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 451.2 166 L 375.56 166" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 371.56 162 L 371.56 152" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 451.2 148 A 4 4 0 0 1 455.2 152" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 455.2 162 A 4 4 0 0 1 451.2 166" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 375.56 166 A 4 4 0 0 1 371.56 162" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 371.56 152 A 4 4 0 0 1 375.56 148" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 459.2 178 L 493.02 178" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 497.02 182 L 497.02 192" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 493.02 196 L 459.2 196" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 455.2 192 L 455.2 182" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 493.02 178 A 4 4 0 0 1 497.02 182" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 497.02 192 A 4 4 0 0 1 493.02 196" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 459.2 196 A 4 4 0 0 1 455.2 192" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 455.2 182 A 4 4 0 0 1 459.2 178" fill="none" stroke="#b8a3a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 501.02 238 L 576.65 238" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 580.65 242 L 580.65 252" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 576.65 256 L 501.02 256" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 497.02 252 L 497.02 242" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 576.65 238 A 4 4 0 0 1 580.65 242" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 580.65 252 A 4 4 0 0 1 576.65 256" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 501.02 256 A 4 4 0 0 1 497.02 252" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 497.02 242 A 4 4 0 0 1 501.02 238" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 501.02 268 L 576.65 268" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 580.65 272 L 580.65 282" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 576.65 286 L 501.02 286" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 497.02 282 L 497.02 272" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 576.65 268 A 4 4 0 0 1 580.65 272" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 580.65 282 A 4 4 0 0 1 576.65 286" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 501.02 286 A 4 4 0 0 1 497.02 282" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 497.02 272 A 4 4 0 0 1 501.02 268" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 584.65 298 L 660.29 298" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 664.29 302 L 664.29 312" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 660.29 316 L 584.65 316" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 580.65 312 L 580.65 302" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 660.29 298 A 4 4 0 0 1 664.29 302" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 664.29 312 A 4 4 0 0 1 660.29 316" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 584.65 316 A 4 4 0 0 1 580.65 312" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 580.65 302 A 4 4 0 0 1 584.65 298" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 668.29 358 L 702.11 358" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 706.11 362 L 706.11 372" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 702.11 376 L 668.29 376" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 664.29 372 L 664.29 362" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 702.11 358 A 4 4 0 0 1 706.11 362" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 706.11 372 A 4 4 0 0 1 702.11 376" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 668.29 376 A 4 4 0 0 1 664.29 372" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 664.29 362 A 4 4 0 0 1 668.29 358" fill="none" stroke="#e11d48" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 706.11 389 L 714.11 397" fill="none" stroke="#f6efef" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 714.11 397 L 706.11 405" fill="none" stroke="#f6efef" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 706.11 405 L 698.11 397" fill="none" stroke="#f6efef" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 698.11 397 L 706.11 389" fill="none" stroke="#f6efef" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="379.05" y="26" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="700" fill="#f6efef">bmmdc v0.2.0 Release Schedule</text>
+<text x="36" y="100" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="700" fill="#e11d48">Core Engine</text>
+<text x="36" y="220" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="700" fill="#e11d48">Diagram Expansion</text>
+<text x="36" y="340" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="700" fill="#e11d48">Distribution</text>
+<text x="246.11" y="74" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="10" font-weight="400" fill="#b8a3a6">12-20</text>
+<text x="322.78" y="74" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="10" font-weight="400" fill="#b8a3a6">12-22</text>
+<text x="399.44" y="74" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="10" font-weight="400" fill="#b8a3a6">12-24</text>
+<text x="476.11" y="74" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="10" font-weight="400" fill="#b8a3a6">12-26</text>
+<text x="552.78" y="74" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="10" font-weight="400" fill="#b8a3a6">12-27</text>
+<text x="629.44" y="74" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="10" font-weight="400" fill="#b8a3a6">12-29</text>
+<text x="706.11" y="74" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="10" font-weight="400" fill="#b8a3a6">12-31</text>
+<text x="40" y="127" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">SVG 1.1 &amp; SIMD PNG Backends</text>
+<text x="40" y="157" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">Native Vector PDF 1.7 Writer</text>
+<text x="40" y="187" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">20-Diagram Parity Suite</text>
+<text x="40" y="247" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">Class Diagram Engine</text>
+<text x="40" y="277" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">ER Diagram Engine</text>
+<text x="40" y="307" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">Gantt Timeline Engine</text>
+<text x="40" y="367" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">macOS arm64 + Linux Release CI</text>
+<text x="40" y="397" text-anchor="start" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">v0.2.0 Tag &amp; Release</text>
+</svg>

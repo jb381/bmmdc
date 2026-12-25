@@ -21,13 +21,38 @@ pub fn format_mermaid_error(e: mermaid.Error) -> str {
     }
 }
 
-/// Renders one Mermaid source string into bytes of the requested format (`Svg`, `Png`, `Pdf`).
-pub fn render_source(src: str, fmt: OutputFormat, params: RenderParams) -> RenderOutcome {
-    let diag = try { mermaid.parse_with_limits(src, params.style.limits)? } catch {
+priv enum SceneOutcome {
+    Ok { scene: mermaid.Scene }
+    Err { message: str }
+}
+
+priv fn parse_and_layout_scene(src: str, style: mermaid.Style) -> SceneOutcome {
+    if sniff_custom_diagram(src) is .Some((kind, hdr_idx)) {
+        return try {
+            let sc = match kind {
+                .Class => render_class_scene(src, hdr_idx, style)?,
+                .Er => render_er_scene(src, hdr_idx, style)?,
+                .Gantt => render_gantt_scene(src, hdr_idx, style)?,
+            }
+            .Ok { scene: move sc }
+        } catch {
+            DiagramError { message } => .Err { message },
+        }
+    }
+    let diag = try { mermaid.parse_with_limits(src, style.limits)? } catch {
         e => return .Err { message: format_mermaid_error(e) },
     }
-    let scene = try { mermaid.layout(diag, params.style)? } catch {
+    let scene = try { mermaid.layout(diag, style)? } catch {
         e => return .Err { message: format_mermaid_error(e) },
+    }
+    .Ok { scene: move scene }
+}
+
+/// Renders one Mermaid source string into bytes of the requested format (`Svg`, `Png`, `Pdf`).
+pub fn render_source(src: str, fmt: OutputFormat, params: RenderParams) -> RenderOutcome {
+    let scene = match parse_and_layout_scene(src, params.style) {
+        .Ok { scene } => scene,
+        .Err { message } => return .Err { message },
     }
     match fmt {
         .Svg | .Auto => {
@@ -51,14 +76,9 @@ pub fn render_source(src: str, fmt: OutputFormat, params: RenderParams) -> Rende
 
 /// Validates Mermaid source syntax and layout without producing output bytes.
 pub fn check_source(src: str, style: mermaid.Style) -> Option<str> {
-    let diag = try { mermaid.parse_with_limits(src, style.limits)? } catch {
-        e => return .Some(format_mermaid_error(e)),
-    }
-    try {
-        let _ = mermaid.layout(diag, style)?
-        .None
-    } catch {
-        e => .Some(format_mermaid_error(e)),
+    match parse_and_layout_scene(src, style) {
+        .Ok { .. } => .None,
+        .Err { message } => .Some(message),
     }
 }
 

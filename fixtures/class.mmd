@@ -1,0 +1,33 @@
+classDiagram
+    title bmmdc Rendering Architecture
+
+    class Renderer {
+        <<interface>>
+        +render(scene: Scene) Vec~u8~
+    }
+    class Scene {
+        +f32 width
+        +f32 height
+        +Vec~Fill~ fills
+        +Vec~Stroke~ strokes
+        +Vec~Label~ labels
+    }
+    class SvgBackend {
+        +bool bare
+        +render(scene: Scene) str
+    }
+    class PngBackend {
+        +f32 scale
+        +render(scene: Scene) Vec~u8~
+    }
+    class PdfBackend {
+        +bool pdf_fit
+        +render(scene: Scene) Vec~u8~
+    }
+
+    Renderer <|.. SvgBackend : implements
+    Renderer <|.. PngBackend : implements
+    Renderer <|.. PdfBackend : implements
+    SvgBackend --> Scene : reads
+    PngBackend --> Scene : rasterizes
+    PdfBackend --> Scene : writes

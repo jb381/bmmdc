@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="762.05" height="532" viewBox="0 0 762.05 532" role="img">
+<title>bmmdc Rendering Architecture</title>
+<rect x="0" y="0" width="762.05" height="532" fill="#0c090b" stroke="#3a1820" stroke-width="1"/>
+<rect x="273.01" y="60" width="216.03" height="79" rx="6" fill="#1c1115"/>
+<rect x="273.01" y="60" width="216.03" height="48" rx="6" fill="#5f1321"/>
+<rect x="301.4" y="363" width="159.25" height="141" rx="6" fill="#1c1115"/>
+<rect x="301.4" y="363" width="159.25" height="34" rx="6" fill="#5f1321"/>
+<rect x="28" y="203" width="186" height="96" rx="6" fill="#1c1115"/>
+<rect x="28" y="203" width="186" height="34" rx="6" fill="#5f1321"/>
+<rect x="258" y="203" width="216.03" height="96" rx="6" fill="#1c1115"/>
+<rect x="258" y="203" width="216.03" height="34" rx="6" fill="#5f1321"/>
+<rect x="518.03" y="203" width="216.03" height="96" rx="6" fill="#1c1115"/>
+<rect x="518.03" y="203" width="216.03" height="34" rx="6" fill="#5f1321"/>
+<path d="M 353.03 139 L 343.19 148.46 L 339.73 135.92 Z" fill="#0c090b"/>
+<rect x="199.58" y="161.5" width="74.86" height="19" rx="4" fill="#160b0f" fill-opacity="0.9"/>
+<path d="M 381.03 139 L 384.61 152.17 L 371.96 149.2 Z" fill="#0c090b"/>
+<rect x="336.09" y="161.5" width="74.86" height="19" rx="4" fill="#160b0f" fill-opacity="0.9"/>
+<path d="M 409.03 139 L 422.37 136.16 L 418.7 148.63 Z" fill="#0c090b"/>
+<rect x="480.1" y="161.5" width="74.86" height="19" rx="4" fill="#160b0f" fill-opacity="0.9"/>
+<path d="M 353.03 363 L 342.06 365.16 L 344.71 355.52 Z" fill="#f43f5e"/>
+<rect x="214.92" y="321.5" width="44.19" height="19" rx="4" fill="#160b0f" fill-opacity="0.9"/>
+<path d="M 381.03 363 L 373.87 354.41 L 383.61 352.12 Z" fill="#f43f5e"/>
+<rect x="336.72" y="321.5" width="73.6" height="19" rx="4" fill="#160b0f" fill-opacity="0.9"/>
+<path d="M 409.03 363 L 417.2 355.38 L 420.03 364.97 Z" fill="#f43f5e"/>
+<rect x="493.05" y="321.5" width="48.96" height="19" rx="4" fill="#160b0f" fill-opacity="0.9"/>
+<path d="M 353.03 139 L 121 203" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 381.03 139 L 366.01 203" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 409.03 139 L 626.04 203" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 121 299 L 353.03 363" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 366.01 299 L 381.03 363" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 626.04 299 L 409.03 363" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 279.01 60 L 483.04 60" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 489.04 66 L 489.04 133" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 483.04 139 L 279.01 139" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 273.01 133 L 273.01 66" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 483.04 60 A 6 6 0 0 1 489.04 66" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 489.04 133 A 6 6 0 0 1 483.04 139" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 279.01 139 A 6 6 0 0 1 273.01 133" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 273.01 66 A 6 6 0 0 1 279.01 60" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 273.01 108 L 489.04 108" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 307.4 363 L 454.65 363" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 460.65 369 L 460.65 498" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 454.65 504 L 307.4 504" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 301.4 498 L 301.4 369" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 454.65 363 A 6 6 0 0 1 460.65 369" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 460.65 498 A 6 6 0 0 1 454.65 504" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 307.4 504 A 6 6 0 0 1 301.4 498" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 301.4 369 A 6 6 0 0 1 307.4 363" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 301.4 397 L 460.65 397" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 34 203 L 208 203" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 214 209 L 214 293" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 208 299 L 34 299" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 28 293 L 28 209" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 208 203 A 6 6 0 0 1 214 209" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 214 293 A 6 6 0 0 1 208 299" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 34 299 A 6 6 0 0 1 28 293" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 28 209 A 6 6 0 0 1 34 203" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 28 237 L 214 237" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 28 268 L 214 268" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 264 203 L 468.03 203" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 474.03 209 L 474.03 293" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 468.03 299 L 264 299" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 258 293 L 258 209" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 468.03 203 A 6 6 0 0 1 474.03 209" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 474.03 293 A 6 6 0 0 1 468.03 299" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 264 299 A 6 6 0 0 1 258 293" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 258 209 A 6 6 0 0 1 264 203" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 258 237 L 474.03 237" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 258 268 L 474.03 268" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 524.03 203 L 728.05 203" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 734.05 209 L 734.05 293" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 728.05 299 L 524.03 299" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 518.03 293 L 518.03 209" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 728.05 203 A 6 6 0 0 1 734.05 209" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 734.05 293 A 6 6 0 0 1 728.05 299" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 524.03 299 A 6 6 0 0 1 518.03 293" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 518.03 209 A 6 6 0 0 1 524.03 203" fill="none" stroke="#e11d48" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 518.03 237 L 734.05 237" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 518.03 268 L 734.05 268" fill="none" stroke="#e11d48" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 353.03 139 L 343.19 148.46" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 343.19 148.46 L 339.73 135.92" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 339.73 135.92 L 353.03 139" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 381.03 139 L 384.61 152.17" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 384.61 152.17 L 371.96 149.2" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 371.96 149.2 L 381.03 139" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 409.03 139 L 422.37 136.16" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 422.37 136.16 L 418.7 148.63" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 418.7 148.63 L 409.03 139" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="381.03" y="26" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="700" fill="#f6efef">bmmdc Rendering Architecture</text>
+<text x="381.03" y="72" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="10" font-weight="400" font-style="italic" fill="#b8a3a6">&lt;&lt;interface&gt;&gt;</text>
+<text x="381.03" y="92" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" font-weight="700" fill="#f6efef">Renderer</text>
+<text x="289.01" y="123.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+render(scene: Scene) Vec&lt;u8&gt;</text>
+<text x="381.03" y="380" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" font-weight="700" fill="#f6efef">Scene</text>
+<text x="317.4" y="412.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+f32 width</text>
+<text x="317.4" y="431.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+f32 height</text>
+<text x="317.4" y="450.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+Vec&lt;Fill&gt; fills</text>
+<text x="317.4" y="469.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+Vec&lt;Stroke&gt; strokes</text>
+<text x="317.4" y="488.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+Vec&lt;Label&gt; labels</text>
+<text x="121" y="220" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" font-weight="700" fill="#f6efef">SvgBackend</text>
+<text x="44" y="252.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+bool bare</text>
+<text x="44" y="283.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+render(scene: Scene) str</text>
+<text x="366.01" y="220" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" font-weight="700" fill="#f6efef">PngBackend</text>
+<text x="274" y="252.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+f32 scale</text>
+<text x="274" y="283.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+render(scene: Scene) Vec&lt;u8&gt;</text>
+<text x="626.04" y="220" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" font-weight="700" fill="#f6efef">PdfBackend</text>
+<text x="534.03" y="252.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+bool pdf_fit</text>
+<text x="534.03" y="283.5" text-anchor="start" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="400" fill="#f6efef">+render(scene: Scene) Vec&lt;u8&gt;</text>
+<text x="237.01" y="171" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">implements</text>
+<text x="373.52" y="171" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">implements</text>
+<text x="517.53" y="171" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">implements</text>
+<text x="237.01" y="331" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">reads</text>
+<text x="373.52" y="331" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">rasterizes</text>
+<text x="517.53" y="331" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="11" font-weight="400" fill="#f6efef">writes</text>
+</svg>

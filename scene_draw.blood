@@ -1,0 +1,375 @@
+/// Shared vector `mermaid.Scene` drawing helpers and header sniffing for
+/// pure-Blood `classDiagram`, `erDiagram`, and `gantt` renderers.
+namespace bmmdc
+
+pub struct DiagramError {
+    pub message: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum CustomDiagramKind {
+    Class
+    Er
+    Gantt
+}
+
+/// Skips leading blank lines, `%%` comments, and optional `--- ... ---` frontmatter,
+/// returning the first custom diagram header if `src` is `classDiagram`, `erDiagram`, or `gantt`.
+pub fn sniff_custom_diagram(src: str) -> Option<(CustomDiagramKind, u64)> {
+    let lines = src.split("\n")
+    let n = lines.len()
+    let i: u64 = 0u64
+
+    // Skip leading blank lines and comments
+    while i < n {
+        let t = lines[i].trim()
+        if t.is_empty() || t.starts_with("%%") {
+            i += 1u64
+        } else {
+            break
+        }
+    }
+
+    // Optional YAML frontmatter block (`--- ... ---`)
+    if i < n && lines[i].trim() == "---" {
+        i += 1u64
+        while i < n && lines[i].trim() != "---" {
+            i += 1u64
+        }
+        if i < n { i += 1u64 }
+    }
+
+    while i < n {
+        let t = lines[i].trim()
+        if t.is_empty() || t.starts_with("%%") {
+            i += 1u64
+            continue
+        }
+        if t == "classDiagram" || t == "classDiagram-v2" || t.starts_with("classDiagram ") || t.starts_with("classDiagram-v2 ") {
+            return .Some((.Class, i))
+        }
+        if t == "erDiagram" || t.starts_with("erDiagram ") {
+            return .Some((.Er, i))
+        }
+        if t == "gantt" || t.starts_with("gantt ") {
+            return .Some((.Gantt, i))
+        }
+        return .None
+    }
+    .None
+}
+
+/// Estimates text width in layout points matching `mermaid` sizing with generous headroom.
+pub fn est_text_w(text: str, font_pt: f32) -> f32 {
+    let raw = measure_stroke_text(text, font_pt)
+    std.f32.max(raw * 1.06f32, text.len().to_f32() * font_pt * 0.56f32)
+}
+
+pub fn scene_rect_fill(
+    mut sc: mermaid.Scene,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    corners: mermaid.CornerKind,
+    col: color.Rgba,
+    layer: u8,
+) {
+    sc.fills.push(.Rect { x, y, w, h, radius, corners, color: col, layer })
+}
+
+pub fn scene_line(
+    mut sc: mermaid.Scene,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    col: color.Rgba,
+    width: f32,
+    dash_period: f32,
+    layer: u8,
+) {
+    sc.strokes.push(mermaid.Stroke {
+        p0: mermaid.Pt { x: x0, y: y0 },
+        p1: mermaid.Pt { x: x1, y: y1 },
+        color: col,
+        width,
+        dash_period,
+        kind: .Line,
+        layer,
+    })
+}
+
+pub fn scene_quad(
+    mut sc: mermaid.Scene,
+    x0: f32,
+    y0: f32,
+    cx: f32,
+    cy: f32,
+    x1: f32,
+    y1: f32,
+    col: color.Rgba,
+    width: f32,
+    dash_period: f32,
+    layer: u8,
+) {
+    sc.strokes.push(mermaid.Stroke {
+        p0: mermaid.Pt { x: x0, y: y0 },
+        ctrl: mermaid.Pt { x: cx, y: cy },
+        p1: mermaid.Pt { x: x1, y: y1 },
+        color: col,
+        width,
+        dash_period,
+        kind: .QuadBezier,
+        layer,
+    })
+}
+
+pub fn scene_box_outline(
+    mut sc: mermaid.Scene,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r_in: f32,
+    col: color.Rgba,
+    sw: f32,
+    layer: u8,
+) {
+    let r = std.f32.clamp(r_in, 0.0f32, std.f32.min(w, h) * 0.5f32)
+    if r <= 0.5f32 {
+        scene_line(mut sc, x, y, x + w, y, col, sw, 0.0f32, layer)
+        scene_line(mut sc, x + w, y, x + w, y + h, col, sw, 0.0f32, layer)
+        scene_line(mut sc, x + w, y + h, x, y + h, col, sw, 0.0f32, layer)
+        scene_line(mut sc, x, y + h, x, y, col, sw, 0.0f32, layer)
+        return
+    }
+    let pi = std.f32.PI
+    let half_pi = pi * 0.5f32
+    // Straight edges
+    scene_line(mut sc, x + r, y, x + w - r, y, col, sw, 0.0f32, layer)
+    scene_line(mut sc, x + w, y + r, x + w, y + h - r, col, sw, 0.0f32, layer)
+    scene_line(mut sc, x + w - r, y + h, x + r, y + h, col, sw, 0.0f32, layer)
+    scene_line(mut sc, x, y + h - r, x, y + r, col, sw, 0.0f32, layer)
+    // Corner arcs
+    sc.strokes.push(mermaid.Stroke {
+        p0: mermaid.Pt { x: x + w - r, y: y + r },
+        ctrl: mermaid.Pt { x: -half_pi, y: 0.0f32 },
+        p1: mermaid.Pt { x: r, y: 0.0f32 },
+        color: col,
+        width: sw,
+        kind: .Arc,
+        layer,
+    })
+    sc.strokes.push(mermaid.Stroke {
+        p0: mermaid.Pt { x: x + w - r, y: y + h - r },
+        ctrl: mermaid.Pt { x: 0.0f32, y: half_pi },
+        p1: mermaid.Pt { x: r, y: 0.0f32 },
+        color: col,
+        width: sw,
+        kind: .Arc,
+        layer,
+    })
+    sc.strokes.push(mermaid.Stroke {
+        p0: mermaid.Pt { x: x + r, y: y + h - r },
+        ctrl: mermaid.Pt { x: half_pi, y: pi },
+        p1: mermaid.Pt { x: r, y: 0.0f32 },
+        color: col,
+        width: sw,
+        kind: .Arc,
+        layer,
+    })
+    sc.strokes.push(mermaid.Stroke {
+        p0: mermaid.Pt { x: x + r, y: y + r },
+        ctrl: mermaid.Pt { x: pi, y: pi + half_pi },
+        p1: mermaid.Pt { x: r, y: 0.0f32 },
+        color: col,
+        width: sw,
+        kind: .Arc,
+        layer,
+    })
+}
+
+pub fn scene_filled_tri(
+    mut sc: mermaid.Scene,
+    ax: f32,
+    ay: f32,
+    bx: f32,
+    by: f32,
+    cx: f32,
+    cy: f32,
+    col: color.Rgba,
+    layer: u8,
+) {
+    let from = sc.tris.len().to_u32()
+    sc.tris.push(mermaid.SceneTri {
+        a: mermaid.Pt { x: ax, y: ay },
+        b: mermaid.Pt { x: bx, y: by },
+        c: mermaid.Pt { x: cx, y: cy },
+    })
+    sc.fills.push(.Tris { from, len: 1u32, color: col, layer })
+}
+
+pub fn scene_diamond(
+    mut sc: mermaid.Scene,
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    fill_col: color.Rgba,
+    stroke_col: color.Rgba,
+    sw: f32,
+    layer: u8,
+) {
+    let from = sc.tris.len().to_u32()
+    sc.tris.push(mermaid.SceneTri {
+        a: mermaid.Pt { x: cx, y: cy - ry },
+        b: mermaid.Pt { x: cx + rx, y: cy },
+        c: mermaid.Pt { x: cx, y: cy + ry },
+    })
+    sc.tris.push(mermaid.SceneTri {
+        a: mermaid.Pt { x: cx, y: cy - ry },
+        b: mermaid.Pt { x: cx, y: cy + ry },
+        c: mermaid.Pt { x: cx - rx, y: cy },
+    })
+    sc.fills.push(.Tris { from, len: 2u32, color: fill_col, layer })
+    scene_line(mut sc, cx, cy - ry, cx + rx, cy, stroke_col, sw, 0.0f32, layer)
+    scene_line(mut sc, cx + rx, cy, cx, cy + ry, stroke_col, sw, 0.0f32, layer)
+    scene_line(mut sc, cx, cy + ry, cx - rx, cy, stroke_col, sw, 0.0f32, layer)
+    scene_line(mut sc, cx - rx, cy, cx, cy - ry, stroke_col, sw, 0.0f32, layer)
+}
+
+/// Draws a filled or hollow triangle arrowhead at `(tip_x, tip_y)` pointing from `(from_x, from_y)`.
+pub fn scene_arrow_tri(
+    mut sc: mermaid.Scene,
+    tip_x: f32,
+    tip_y: f32,
+    from_x: f32,
+    from_y: f32,
+    len: f32,
+    half_w: f32,
+    stroke_col: color.Rgba,
+    hollow: bool,
+    bg_col: color.Rgba,
+    layer: u8,
+) {
+    let dx = tip_x - from_x
+    let dy = tip_y - from_y
+    let d = std.f32.sqrt(dx * dx + dy * dy)
+    if d < 0.001f32 { return }
+    let ux = dx / d
+    let uy = dy / d
+    let px = -uy
+    let py = ux
+    let bx = tip_x - ux * len
+    let by = tip_y - uy * len
+    let lx = bx + px * half_w
+    let ly = by + py * half_w
+    let rx = bx - px * half_w
+    let ry = by - py * half_w
+
+    let fill_col = if hollow { bg_col } else { stroke_col }
+    scene_filled_tri(mut sc, tip_x, tip_y, lx, ly, rx, ry, fill_col, layer)
+    if hollow {
+        scene_line(mut sc, tip_x, tip_y, lx, ly, stroke_col, 1.5f32, 0.0f32, layer)
+        scene_line(mut sc, lx, ly, rx, ry, stroke_col, 1.5f32, 0.0f32, layer)
+        scene_line(mut sc, rx, ry, tip_x, tip_y, stroke_col, 1.5f32, 0.0f32, layer)
+    }
+}
+
+/// Draws a diamond marker anchored at `(tip_x, tip_y)` extending backward toward `(from_x, from_y)`.
+pub fn scene_arrow_diamond(
+    mut sc: mermaid.Scene,
+    tip_x: f32,
+    tip_y: f32,
+    from_x: f32,
+    from_y: f32,
+    len: f32,
+    half_w: f32,
+    stroke_col: color.Rgba,
+    hollow: bool,
+    bg_col: color.Rgba,
+    layer: u8,
+) {
+    let dx = tip_x - from_x
+    let dy = tip_y - from_y
+    let d = std.f32.sqrt(dx * dx + dy * dy)
+    if d < 0.001f32 { return }
+    let ux = dx / d
+    let uy = dy / d
+    let px = -uy
+    let py = ux
+    let mx = tip_x - ux * (len * 0.5f32)
+    let my = tip_y - uy * (len * 0.5f32)
+    let bx = tip_x - ux * len
+    let by = tip_y - uy * len
+    let lx = mx + px * half_w
+    let ly = my + py * half_w
+    let rx = mx - px * half_w
+    let ry = my - py * half_w
+
+    let fill_col = if hollow { bg_col } else { stroke_col }
+    let from = sc.tris.len().to_u32()
+    sc.tris.push(mermaid.SceneTri {
+        a: mermaid.Pt { x: tip_x, y: tip_y },
+        b: mermaid.Pt { x: lx, y: ly },
+        c: mermaid.Pt { x: bx, y: by },
+    })
+    sc.tris.push(mermaid.SceneTri {
+        a: mermaid.Pt { x: tip_x, y: tip_y },
+        b: mermaid.Pt { x: bx, y: by },
+        c: mermaid.Pt { x: rx, y: ry },
+    })
+    sc.fills.push(.Tris { from, len: 2u32, color: fill_col, layer })
+    scene_line(mut sc, tip_x, tip_y, lx, ly, stroke_col, 1.5f32, 0.0f32, layer)
+    scene_line(mut sc, lx, ly, bx, by, stroke_col, 1.5f32, 0.0f32, layer)
+    scene_line(mut sc, bx, by, rx, ry, stroke_col, 1.5f32, 0.0f32, layer)
+    scene_line(mut sc, rx, ry, tip_x, tip_y, stroke_col, 1.5f32, 0.0f32, layer)
+}
+
+pub fn scene_label(
+    mut sc: mermaid.Scene,
+    text: str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    font: mermaid.FontSpec,
+    align: mermaid.TextAlign,
+    col: color.Rgba,
+) {
+    let key = sc.labels.len() + 1u64
+    sc.labels.push(mermaid.Label {
+        key,
+        text: text.clone(),
+        x,
+        y,
+        w,
+        h,
+        font,
+        align,
+        color: col,
+    })
+}
+
+pub fn scene_edge_pill(mut sc: mermaid.Scene, text: str, cx: f32, cy: f32, style: mermaid.Style) {
+    if text.is_empty() { return }
+    let pt = style.edge_font_pt
+    let tw = est_text_w(text, pt)
+    let pw = tw + 12.0f32
+    let ph = pt + 8.0f32
+    scene_rect_fill(mut sc, cx - pw * 0.5f32, cy - ph * 0.5f32, pw, ph, 4.0f32, .Rounded, style.label_bg, 3u8)
+    scene_label(mut sc, text, cx - pw * 0.5f32, cy - ph * 0.5f32, pw, ph, mermaid.FontSpec { size_pt: pt, weight: 400u16 }, .Center, style.text)
+}
+
+/// Blends two linear RGBA colors by `t` in `[0, 1]`.
+pub fn blend_rgba(a: color.Rgba, b: color.Rgba, t: f32) -> color.Rgba {
+    let u = 1.0f32 - t
+    color.Rgba {
+        r: a.r * u + b.r * t,
+        g: a.g * u + b.g * t,
+        b: a.b * u + b.b * t,
+        a: a.a * u + b.a * t,
+    }
+}

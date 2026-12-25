@@ -73,7 +73,7 @@ test "config JSON and CLI precedence" {
     assert res2.bg_transparent
 }
 
-test "renders all 4 diagram families to SVG, PNG, and PDF" {
+test "renders all 7 diagram families to SVG, PNG, and PDF" {
     let built = build_style(.Some("blood"), .None, .None, .None)?
     let params = RenderParams {
         style: built.style,
@@ -88,6 +88,9 @@ test "renders all 4 diagram families to SVG, PNG, and PDF" {
         "sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: Hi",
         "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running: start\n  Running --> [*]",
         "pie showData\n  title Speed\n  \"Blood\" : 99\n  \"Chrome\" : 1",
+        "classDiagram\n  class Animal {\n    +str name\n    +speak()\n  }\n  Animal <|-- Dog : inherits",
+        "erDiagram\n  USER {\n    uuid id PK\n    string email\n  }\n  USER ||--o{ ORDER : places",
+        "gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Build\n  Parse :done, p1, 2026-12-01, 2d\n  Ship :milestone, after p1, 0d",
     ]
 
     for i in 0u64..diagrams.len() {

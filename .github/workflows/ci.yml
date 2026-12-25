@@ -7,18 +7,24 @@ on:
 
 jobs:
   check-test-build:
-    name: Blood check, lint, test & release build
-    runs-on: ubuntu-latest
+    name: Blood check, lint, test & build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Blood v0.0.23
+        shell: bash
         run: |
           set -euo pipefail
           curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/anomalyco/blood/dev/tools/install/install.sh | sh -s -- --version 0.0.23
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Check, lint & test bmmdc
+        shell: bash
         run: |
           blood --version
           blood pkg fetch
@@ -26,7 +32,8 @@ jobs:
           blood lint
           blood test
 
-      - name: Build release binary & verify 20-diagram corpus parity
+      - name: Build release binary & verify fixtures + 20-diagram corpus parity
+        shell: bash
         run: |
           blood build --release --lto thin bmmdc.main -o ./bmmdc
           ls -lh ./bmmdc
