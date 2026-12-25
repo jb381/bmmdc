@@ -1,6 +1,6 @@
 Package {
     name: "bmmdc"
-    version: "0.4.0"
+    version: "0.4.1"
     entry: "bmmdc.main"
     deps: [
         Dep { name: "mermaid", source: .Blood }

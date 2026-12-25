@@ -271,3 +271,42 @@ test "end-to-end CLI on virtual MemFs: single file, stdin, markdown, batch direc
         assert deck_png.len() > 64u64 && deck_png[0u64] == 137u8
     }
 }
+
+test "inline %%{init:...}%% directives apply theme and themeVariables (single-quoted and multi-line)" {
+    let base_res = build_style(.None, .None, .None, .None)?
+    let base_params = RenderParams {
+        style: base_res.style,
+        bg_rgba: base_res.bg_rgba,
+        bg_transparent: base_res.bg_transparent,
+    }
+
+    // Single-quoted multi-line directive with custom theme + themeVariables
+    let src = "%%{init: {\n  'theme': 'dark',\n  'themeVariables': {'primaryColor': '#223344'}\n}}%%\nflowchart LR\n  A[Init] --> B[Works]"
+    match render_source(src, .Svg, base_params) {
+        .Ok { bytes } => {
+            let txt = std.text.from_utf8(bytes)?
+            assert txt.contains("Init")
+            // Dark theme background (#0d1117) and overridden node fill (#223344)
+            assert txt.contains("#0d1117")
+            assert txt.contains("#223344")
+        },
+        .Err { .. } => assert false,
+    }
+
+    // Explicit CLI -t overrides inline theme
+    let cli_res = build_style(.Some("blood"), .None, .None, .None)?
+    let cli_params = RenderParams {
+        style: cli_res.style,
+        bg_rgba: cli_res.bg_rgba,
+        bg_transparent: cli_res.bg_transparent,
+        cli_theme_set: true,
+    }
+    match render_source(src, .Svg, cli_params) {
+        .Ok { bytes } => {
+            let txt = std.text.from_utf8(bytes)?
+            // Blood background (#0c090b), NOT dark (#0d1117)
+            assert txt.contains("#0c090b")
+        },
+        .Err { .. } => assert false,
+    }
+}

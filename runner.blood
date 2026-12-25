@@ -56,25 +56,30 @@ priv fn parse_and_layout_scene(src: str, style: mermaid.Style) -> SceneOutcome {
 
 /// Renders one Mermaid source string into bytes of the requested format (`Svg`, `Png`, `Pdf`).
 pub fn render_source(src: str, fmt: OutputFormat, params: RenderParams) -> RenderOutcome {
-    let scene = match parse_and_layout_scene(src, params.style) {
+    let dir = extract_init_directive(src)
+    let eff_params = match dir.init_json {
+        .Some(j) => apply_inline_init(params, j),
+        .None => params,
+    }
+    let scene = match parse_and_layout_scene(dir.cleaned_src, eff_params.style) {
         .Ok { scene } => scene,
         .Err { message } => return .Err { message },
     }
     match fmt {
         .Svg | .Auto => {
-            let text = render_scene_svg(scene, params)
+            let text = render_scene_svg(scene, eff_params)
             .Ok { bytes: std.bytes.of_str(text) }
         },
         .Png => {
             try {
-                let png = render_scene_png(scene, params)?
+                let png = render_scene_png(scene, eff_params)?
                 .Ok { bytes: move png }
             } catch {
                 PngError { message } => .Err { message },
             }
         },
         .Pdf => {
-            let pdf = render_scene_pdf(scene, params)
+            let pdf = render_scene_pdf(scene, eff_params)
             .Ok { bytes: move pdf }
         },
     }
@@ -82,7 +87,8 @@ pub fn render_source(src: str, fmt: OutputFormat, params: RenderParams) -> Rende
 
 /// Validates Mermaid source syntax and layout without producing output bytes.
 pub fn check_source(src: str, style: mermaid.Style) -> Option<str> {
-    match parse_and_layout_scene(src, style) {
+    let dir = extract_init_directive(src)
+    match parse_and_layout_scene(dir.cleaned_src, style) {
         .Ok { .. } => .None,
         .Err { message } => .Some(message),
     }
@@ -248,6 +254,8 @@ pub fn run_cli(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clo
         css: css_text,
         svg_id: opts.svg_id.clone(),
         bare: opts.bare,
+        cli_theme_set: opts.theme is .Some(_),
+        cli_bg_set: opts.background is .Some(_),
     }
 
     // Dispatch: optional --watch loop or one-shot execution

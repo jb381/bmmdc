@@ -49,3 +49,29 @@ jobs:
           ./bmmdc -i fixtures --check
           sh -n install.sh
           python3 bench/verify_parity.py
+
+  test-action:
+    name: Test reusable GitHub Action (action.yml)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate all fixtures via action.yml (--check)
+        uses: ./
+        with:
+          input: fixtures/
+          check: "true"
+
+      - name: Render Sankey SVG via action.yml
+        uses: ./
+        with:
+          input: fixtures/sankey.mmd
+          output: /tmp/action-test/sankey.svg
+          theme: blood
+
+      - name: Verify action output
+        shell: bash
+        run: |
+          test -s /tmp/action-test/sankey.svg
+          grep -q "<svg " /tmp/action-test/sankey.svg
+          grep -q "API Gateway" /tmp/action-test/sankey.svg

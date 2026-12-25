@@ -13,7 +13,7 @@
 
 ## Compatibility & Known Limitations
 
-| Area | Status in `bmmdc 0.4.0` |
+| Area | Status in `bmmdc 0.4.1` |
 | --- | --- |
 | **Supported diagrams (13)** | `flowchart` / `graph`, `sequenceDiagram`, `stateDiagram` / `stateDiagram-v2`, `pie` / `pie showData`, `classDiagram` / `classDiagram-v2`, `erDiagram`, `gantt`, `gitGraph`, `mindmap`, `timeline`, `sankey-beta`, `xychart-beta`, `quadrantChart` |
 | **Not yet supported** | `c4`, `architecture-beta`, `requirementDiagram`, `zenuml` |
@@ -63,7 +63,7 @@ All 20 unique corpus diagrams (`fixtures/corpus/01..20.mmd`: 8 flowcharts, 5 seq
   - `-t, --theme` (all 13 themes: `default`, `dark`, `forest`, `neutral`, `base`, `neo`, `neo-dark`, `redux`, `redux-dark`, `redux-color`, `redux-dark-color`, `null`, plus `blood`)
   - `-w, --width`, `-H, --height`, `--size` (max display width), `-s, --scale`, `-b, --backgroundColor` (`transparent`, hex, `rgb(...)`, `rgba(...)`, named CSS colors)
   - `-f, --pdfFit` (default fit), `--pdf-paper-format` (`Letter`, `Legal`, `Tabloid`, `Ledger`, `A0`–`A6`), `-j, --jobs` (bounded parallel workers), `--no-font-embed`
-  - `-c, --configFile` (JSON config + `themeVariables`), `-C, --cssFile`, `-I, --svgId`, `-a, --artefacts`, `-q, --quiet`, `-p, --puppeteerConfigFile` (no-op for drop-in CI scripts)
+  - `-c, --configFile` (JSON config + `themeVariables`), inline `%%{init: ...}%%` directives (single- or double-quoted, single- or multi-line), `-C, --cssFile`, `-I, --svgId`, `-a, --artefacts`, `-q, --quiet`, `-p, --puppeteerConfigFile` (no-op for drop-in CI scripts)
 - **3 Pure-Blood Output Backends (zero FFI, zero `unsafe`)**:
   - **SVG 1.1**: Deterministic standalone or `--bare` SVG with real `<text>`, custom `<style>`, and `<svg id="...">`
   - **PNG**: Analytic anti-aliased RGBA8 scanline rasterization via Blood's `pkg/svg` + explicit dashed-stroke segmentation + built-in geometric sans-serif stroke font with Latin-1 accents & symbols + pure-Blood PNG encoding via `pkg/image`
@@ -106,13 +106,13 @@ Or download a tarball directly from [GitHub Releases](https://github.com/jb381/b
 
 ```sh
 # macOS (Apple Silicon / arm64)
-curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.4.0-macos-arm64.tar.gz | tar -xz
+curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.4.1-macos-arm64.tar.gz | tar -xz
 
 # Linux (x86_64)
-curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.4.0-linux-x86_64.tar.gz | tar -xz
+curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.4.1-linux-x86_64.tar.gz | tar -xz
 
 # Linux (arm64)
-curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.4.0-linux-arm64.tar.gz | tar -xz
+curl -fsSL https://github.com/jb381/bmmdc/releases/latest/download/bmmdc-v0.4.1-linux-arm64.tar.gz | tar -xz
 ```
 
 ### GitHub Action (CI Validation & Docs Rendering)
@@ -121,13 +121,13 @@ Drop `bmmdc` into any GitHub Actions workflow with zero Node.js or Chromium setu
 
 ```yaml
 - name: Validate Mermaid diagrams
-  uses: jb381/bmmdc@v0.4.0
+  uses: jb381/bmmdc@v0.4.1
   with:
     input: docs/
     check: "true"
 
 - name: Render docs diagrams to SVG
-  uses: jb381/bmmdc@v0.4.0
+  uses: jb381/bmmdc@v0.4.1
   with:
     input: docs/
     output: docs/rendered/

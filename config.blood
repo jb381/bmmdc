@@ -440,3 +440,189 @@ priv fn opt_json_str(cur: std.json.Cursor, key: str) -> Option<str> {
         std.json.Bad { .. } => .None
     }
 }
+
+pub struct InitDirectiveResult {
+    pub cleaned_src: str
+    pub init_json: Option<str>
+}
+
+/// Converts single-quoted Mermaid JS-object strings (`'theme': 'dark'`) to valid JSON.
+priv fn normalize_directive_json(raw: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(raw.len() + 8u64)
+    let in_double = false
+    let in_single = false
+    let n = raw.len()
+    let i: u64 = 0u64
+    while i < n {
+        let b = raw.byte(i)
+        if b == 92u8 && i + 1u64 < n {
+            // Preserve escape sequences inside quotes
+            out.push_byte(b)
+            out.push_byte(raw.byte(i + 1u64))
+            i += 2u64
+            continue
+        }
+        if b == 34u8 && !in_single {
+            in_double = !in_double
+            out.push_byte(b)
+        } else if b == 39u8 && !in_double {
+            in_single = !in_single
+            out.push_byte(34u8)
+        } else if b == 34u8 && in_single {
+            out.push_byte(92u8)
+            out.push_byte(34u8)
+        } else {
+            out.push_byte(b)
+        }
+        i += 1u64
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// Extracts an optional inline `%%{init: ...}%%` Mermaid directive (single-line or multi-line,
+/// single- or double-quoted) and returns the diagram source with the directive replaced by
+/// matching newlines so error line numbers remain intact.
+pub fn extract_init_directive(src: str) -> InitDirectiveResult {
+    let n = src.len()
+    let i: u64 = 0u64
+    while i + 5u64 < n {
+        if src.byte(i) == 37u8 && src.byte(i + 1u64) == 37u8 && src.byte(i + 2u64) == 123u8 {
+            // Scan for closing "}%%"
+            let j = i + 3u64
+            let end_pos: Option<u64> = .None
+            while j + 2u64 < n {
+                if src.byte(j) == 125u8 && src.byte(j + 1u64) == 37u8 && src.byte(j + 2u64) == 37u8 {
+                    end_pos = .Some(j)
+                    break
+                }
+                j += 1u64
+            }
+            if end_pos is .Some(close_idx) {
+                let inner = src[(i + 3u64)..close_idx].trim()
+                let lower = to_ascii_lower(inner)
+                if lower.starts_with("init") {
+                    // Find ':' after "init"
+                    let colon: Option<u64> = .None
+                    for k in 4u64..inner.len() {
+                        let ch = inner.byte(k)
+                        if ch == 58u8 {
+                            colon = .Some(k)
+                            break
+                        } else if ch != 32u8 && ch != 9u8 && ch != 10u8 && ch != 13u8 {
+                            break
+                        }
+                    }
+                    if colon is .Some(cidx) {
+                        let payload = inner[(cidx + 1u64)..inner.len()].trim()
+                        let norm = normalize_directive_json(payload)
+                        // Replace directive span with same number of '\n' to preserve line numbers
+                        let cleaned = std.bytes.Bytes.with_capacity(n)
+                        cleaned.push_str(src[0u64..i])
+                        for p in i..(close_idx + 3u64) {
+                            if src.byte(p) == 10u8 { cleaned.push_byte(10u8) }
+                        }
+                        cleaned.push_str(src[(close_idx + 3u64)..n])
+                        return InitDirectiveResult {
+                            cleaned_src: std.bytes.Bytes.into_str_lossy(move cleaned),
+                            init_json: .Some(move norm),
+                        }
+                    }
+                }
+                i = close_idx + 3u64
+                continue
+            }
+        }
+        i += 1u64
+    }
+    InitDirectiveResult {
+        cleaned_src: src.clone(),
+        init_json: .None,
+    }
+}
+
+/// Applies inline `%%{init: ...}%%` overrides (`theme`, `backgroundColor`, `themeVariables`)
+/// onto `params` while respecting explicit CLI `-t` and `-b` flags.
+pub fn apply_inline_init(base: RenderParams, init_json: str) -> RenderParams {
+    let out = RenderParams {
+        style: base.style.clone(),
+        bg_rgba: base.bg_rgba,
+        bg_transparent: base.bg_transparent,
+        width: base.width,
+        height: base.height,
+        max_size: base.max_size,
+        scale: base.scale,
+        pdf_fit: base.pdf_fit,
+        pdf_paper: base.pdf_paper,
+        css: base.css.clone(),
+        svg_id: base.svg_id.clone(),
+        bare: base.bare,
+        cli_theme_set: base.cli_theme_set,
+        cli_bg_set: base.cli_bg_set,
+    }
+    let cur = std.json.Cursor.new(init_json)
+    let style = out.style
+
+    if !out.cli_theme_set {
+        if opt_json_str(cur, "theme") is .Some(t_name) {
+            if parse_theme(t_name) is .Some(parsed) {
+                let saved_max_w = style.max_width
+                let saved_auto = style.auto_turn
+                style = theme_style(parsed)
+                style.max_width = saved_max_w
+                style.auto_turn = saved_auto
+                if !out.cli_bg_set {
+                    out.bg_rgba = style.surface
+                    out.bg_transparent = style.surface.a < 0.004f32
+                }
+            }
+        }
+    }
+
+    if opt_json_field(cur, "themeVariables") is .Some(tv) {
+        if opt_json_str(tv, "primaryColor") is .Some(c) {
+            if parse_css_color(c) is .Some(rgba) { style.node_fill = rgba }
+        }
+        if opt_json_str(tv, "primaryBorderColor") is .Some(c) {
+            if parse_css_color(c) is .Some(rgba) { style.node_border = rgba }
+        }
+        if opt_json_str(tv, "primaryTextColor") is .Some(c) {
+            if parse_css_color(c) is .Some(rgba) { style.text = rgba }
+        }
+        if opt_json_str(tv, "lineColor") is .Some(c) {
+            if parse_css_color(c) is .Some(rgba) { style.line = rgba }
+        }
+        if !out.cli_bg_set {
+            if opt_json_str(tv, "background") is .Some(c) {
+                if parse_css_color(c) is .Some(rgba) {
+                    style.surface = rgba
+                    out.bg_rgba = rgba
+                    out.bg_transparent = rgba.a < 0.004f32
+                }
+            }
+        }
+        if opt_json_str(tv, "clusterBkg") is .Some(c) {
+            if parse_css_color(c) is .Some(rgba) { style.cluster_fill = rgba }
+        }
+        if opt_json_str(tv, "clusterBorder") is .Some(c) {
+            if parse_css_color(c) is .Some(rgba) { style.cluster_border = rgba }
+        }
+    }
+
+    if !out.cli_bg_set {
+        if opt_json_str(cur, "backgroundColor") is .Some(bg_s) {
+            if parse_css_color(bg_s) is .Some(rgba) {
+                style.surface = rgba
+                out.bg_rgba = rgba
+                if rgba.a < 0.004f32 {
+                    out.bg_transparent = true
+                    style.surface_border = color.Rgba.clear()
+                } else {
+                    out.bg_transparent = false
+                }
+            }
+        }
+    }
+
+    out.style = style
+    out
+}
