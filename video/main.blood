@@ -1,18 +1,11 @@
 namespace launch
 
-const ink: str = "#faf8fc"
-const soft: str = "#bcb5c3"
-const hot: str = "#ff4565"
+const red: str = "#ff2e3b"
+const light: str = "url(#phosphor)"
 
 fn num(v: f64) -> str {
     let buf: str = ""
     std.text.push_f64_trimmed(mut buf, v, 3u8)
-    buf
-}
-
-fn timer(v: f64) -> str {
-    let buf: str = ""
-    std.text.push_f64(mut buf, v, 2u8)
     buf
 }
 
@@ -32,57 +25,48 @@ fn group(x: f64, y: f64, scale: f64, alpha: f64, body: str) -> str {
     "<g transform='translate(${num(x)} ${num(y)}) scale(${num(scale)})' opacity='${num(alpha)}'>$body</g>"
 }
 
-fn title(x: f64, y: f64, size: f64, anchor: str, color: str, text: str) -> str {
-    "<text x='${num(x)}' y='${num(y)}' text-anchor='$anchor' font-family='Geist' font-size='${num(size)}' font-weight='700' letter-spacing='${num(-0.041 * size)}' fill='$color'>$text</text>"
+fn serif(y: f64, size: f64, anchor: str, color: str, text: str) -> str {
+    "<text y='${num(y)}' text-anchor='$anchor' font-family='Instrument Serif' font-size='${num(size)}' fill='$color'>$text</text>"
 }
 
-fn code(x: f64, y: f64, size: f64, anchor: str, color: str, text: str) -> str {
-    "<text x='${num(x)}' y='${num(y)}' text-anchor='$anchor' font-family='Geist Mono' font-size='${num(size)}' font-weight='500' fill='$color'>$text</text>"
-}
-
-fn circle(x: f64, y: f64, r: f64, fill: str) -> str {
-    "<circle cx='${num(x)}' cy='${num(y)}' r='${num(r)}' fill='$fill'/>"
-}
-
-fn box(x: f64, y: f64, w: f64, h: f64, r: f64, fill: str, stroke: str) -> str {
-    "<rect x='${num(x)}' y='${num(y)}' width='${num(w)}' height='${num(h)}' rx='${num(r)}' fill='$fill' stroke='$stroke' stroke-width='2'/>"
+fn code(x: f64, y: f64, size: f64, anchor: str, text: str) -> str {
+    "<text x='${num(x)}' y='${num(y)}' text-anchor='$anchor' font-family='Geist Mono' font-size='${num(size)}' font-weight='500' fill='$red'>$text</text>"
 }
 
 fn appear(t: f64, start: f64, body: str) -> str {
-    group(0.0, 62.0 * (1.0 - enter(t, start, 0.55)), 1.0, ramp(t, start, 0.18), body)
-}
-
-struct Assets {
-    defs: str
-    flow: str
-    arch: str
-    seq: str
+    group(0.0, 29.0 * (1.0 - enter(t, start, 0.40)), 1.0, ramp(t, start, 0.14), body)
 }
 
 fn backdrop(t: f64) -> str {
-    let buf = std.bytes.Bytes.with_capacity(20000)
-    buf.push_str("<rect width='1920' height='1080' fill='#09070a'/><rect width='1920' height='1080' fill='url(#ambient)'/><rect width='1920' height='1080' fill='url(#grid)'/>")
-    for i in 1u64..85u64 {
+    let buf = std.bytes.Bytes.with_capacity(22000)
+    buf.push_str("<rect width='1920' height='1080' fill='url(#ambient)'/>")
+    for i in 1u64..220u64 {
         let n = i.to_f64()
-        let x = 960.0 + 998.0 * std.f64.sin(n * 58.73 + t * 0.017)
-        let y = 540.0 + 596.0 * std.f64.cos(n * 3.99 + t * 0.044)
-        let a = 0.38 + 0.32 * std.f64.sin(n + t * 2.6)
-        buf.push_str("<circle cx='${num(x)}' cy='${num(y)}' r='1.8' fill='#ff6984' opacity='${num(a)}'/>")
+        let x = (i * 593u64 % 1973u64).to_f64() + 21.0 * std.f64.sin(n * 58.73 + t * 0.32)
+        let y = (i * i * 271u64 % 1151u64).to_f64() - 34.0 + 44.0 * std.f64.cos(n * 3.99 + t * 0.35)
+        let a = 0.24 + 0.21 * std.f64.sin(n + t * 2.6)
+        buf.push_str("<circle cx='${num(x)}' cy='${num(y)}' r='1.45' fill='$red' fill-opacity='${num(a)}'/>")
     }
     std.bytes.Bytes.into_str_lossy(move buf)
 }
 
+struct Assets {
+    defs: str
+    rust: str
+    arch: str
+}
+
 fn frame(a: Assets, t: f64) -> str {
-    let scene = if t < 3.5 { hook(t) }
-        else if t < 9.0 { race(t - 3.5) }
-        else if t < 13.5 { showcase(t - 9.0, a) }
-        else { outro(t - 13.5) }
-    let cut = if t < 5.0 { 3.5 } else if t < 10.0 { 9.0 } else { 13.5 }
-    let wipe = smooth(t, cut - 0.22, 0.44)
-    let slash = if wipe > 0.0 && wipe < 1.0 {
-        group(-1130.0 + 4780.0 * wipe, 0.0, 1.0, 1.0, "<path d='M-1270 0H1110L690 1080H-1690Z' fill='url(#blade)'/><path d='M1110 0L690 1080' stroke='#ffb3bc' stroke-width='5'/>")
-    } else { "" }
-    "<svg width='1920' height='1080' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'>${a.defs}${backdrop(t)}$scene$slash</svg>"
+    let scene = if t < 2.4 { opening(t, a.rust) }
+        else if t < 5.4 { hero(t - 2.4, false) }
+        else if t < 9.2 { batch(t - 5.4) }
+        else if t < 13.0 { binary(t - 9.2) }
+        else if t < 16.8 { latency(t - 13.0) }
+        else if t < 21.5 { terminal(t - 16.8, a.arch) }
+        else { hero(t - 21.5, true) }
+    let bg = if t < 2.4 { "" } else { backdrop(t) }
+    let fade = if t > 24.44 { "<rect width='1920' height='1080' fill='black' opacity='${num(smooth(t, 24.44, 0.52))}'/>" } else { "" }
+    "<svg width='1920' height='1080' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'>${a.defs}$bg$scene$fade</svg>"
 }
 
 pub fn main() -> u8 {
@@ -90,11 +74,10 @@ pub fn main() -> u8 {
         try {
             let a = Assets {
                 defs: std.sys.Fs.read_text("art.svg")?
-                flow: std.sys.Fs.read_text(".build/flowchart.svg")?
-                arch: std.sys.Fs.read_text(".build/architecture.svg")?
-                seq: std.sys.Fs.read_text(".build/sequence.svg")?
+                rust: std.sys.Fs.read_text(".build/rust.svg")?
+                arch: std.sys.Fs.read_text(".build/arch-red.svg")?
             }
-            for i in 0u64..990u64 {
+            for i in 0u64..1500u64 {
                 let t = timeline.frame_to_ns(i, timeline.Fps(60u32)).to_f64() / 1000000000.0
                 std.sys.write_text(".build/f$i.svg", frame(a, t))?
             }

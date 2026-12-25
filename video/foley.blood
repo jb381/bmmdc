@@ -1,11 +1,3 @@
-/// Launch video soundtrack & synced hardware foley composed with Blood's `pkg/audio` studio engine.
-///
-/// 120 BPM (0.50 s/beat, 2.00 s/bar) in D minor so every visual scene cut lands on an exact beat:
-///   0.00 s (bar 1 beat 1)  — Hook: pulsing sub, tight hats, rising tension
-///   3.50 s (bar 2 beat 4)  — Split-screen race drop: full 4-on-the-floor Braun kit + groovy bass + FM plucks
-///   4.94 s (~bar 3 beat 3) — `5,872.7x faster` badge slam: shimmer chord + lock cue + sub impact
-///   9.00 s (bar 5 beat 3)  — Diagram showcase: open studio chords blooming on each rendered diagram
-///  13.50 s (bar 7 beat 4)  — Outro: clean strip-back, tactile keystrokes, warm resolved logo chord
 namespace launch
 
 priv fn s_ns(sec: f64) -> u64 {
@@ -13,7 +5,7 @@ priv fn s_ns(sec: f64) -> u64 {
 }
 
 fn foley() -> audio.Buffer {
-    let dur_ns = s_ns(16.5)
+    let dur_ns = s_ns(25.0)
     let groove = audio.Groove.mpc(120.0, 54.0f32)
     let key = audio.Key.d_minor()
     let sc = audio.Score.new(groove, key, dur_ns)
@@ -23,10 +15,9 @@ fn foley() -> audio.Buffer {
     sc.mono_below(120.0f32)
     sc.sidechain_pump_db(4.2f32)
     sc.master_target(-13.0f32, -1.0f32)
-    sc.tail_fade(s_ns(15.65))
+    sc.tail_fade(s_ns(24.22))
 
     // Studio racks
-    let kit_intro = audio.Rack.braun_kit().tight(0.86f32).punch(0.76f32).bright(0.46f32).room(0.14f32)
     let kit_main = audio.Rack.braun_kit().tight(0.82f32).punch(0.90f32).bright(0.68f32).room(0.18f32)
     let sub_intro = audio.Rack.warm_analog_sub().warm(0.72f32).tight(0.76f32).punch(0.64f32).bright(0.32f32)
     let sub_main = audio.Rack.warm_analog_sub().warm(0.78f32).tight(0.70f32).punch(0.86f32).grit(0.28f32).bright(0.50f32)
@@ -36,150 +27,68 @@ fn foley() -> audio.Buffer {
     let riser = audio.Rack.tension_riser().bright(0.68f32).room(0.35f32)
     let fx = audio.Rack.hardware_foley().tight(0.84f32).bright(0.66f32).room(0.16f32)
 
-    // =========================================================================
-    // BEAT 1 (0.00 s – 3.50 s, Bars 1–2): HOOK — tight, sleek build
-    // =========================================================================
-    sc.boom(audio.BoomSpec {
-        at_ns: s_ns(0.01),
-        midi: 26.0f32, // D1
-        vel: 0.72f32,
-        decay_ms: 620.0f32,
-        punch: 0.78f32,
-        grit: 0.35f32,
-        room: 0.36f32,
+    // The bright D major ident loses its major third on the cut.
+    let major = audio.Key { root_pc: 2u8, scale: .Major }
+    sc.pluck_chord_ns(pluck_soft, s_ns(0.02), audio.Chord.open_studio(major, 4i32, 3i32), 0.74f32, 38.0f32)
+    sc.pluck_chord_ns(pluck_soft, s_ns(0.52), audio.Chord.open_studio(major, 5i32, 3i32), 0.60f32, 20.0f32)
+    sc.pluck_chord_ns(pluck_lead, s_ns(1.05), audio.Chord.open_studio(major, 1i32, 4i32), 0.86f32, 46.0f32)
+    sc.glass_chord_ns(glass_pad, s_ns(1.05), audio.Chord.open_studio(major, 1i32, 3i32), 0.60f32, 20.0f32, 1.12f32, 9.0f32, 12.0f32)
+
+    sc.braam(audio.BraamSpec {
+        at_ns: s_ns(2.40), dur_ns: s_ns(2.62), midi: 38.0f32,
+        vel: 1.14f32, swell_ms: 86.0f32, grit: 0.78f32, dissonant_st: 7.0f32,
     })
-    sc.drums(kit_intro, .Kick, 1u32, 2u32, "X...x...X...x...", "9...7...9...7...")
-    sc.drums_panned(kit_intro, .ClosedHat, 1u32, 2u32, "..x...x...x...x.", "..6...7...6...7.", .Some(0.18f32), 0.0f32)
-    sc.drums_panned(kit_intro, .Rim, 1u32, 2u32, "....x.......x..o", "....6.......7..4", .Some(-0.22f32), 0.0f32)
-
-    sc.bass(sub_intro, 1u32, 1u32, "1~..1~..1~..1~..", "8...7...8...7...", 1i32, 18.0f32)
-    sc.bass(sub_intro, 2u32, 2u32, "1~..1~..6~..7~..", "8...7...8...9...", 1i32, 24.0f32)
-
-    // Syncopated glassy pluck hook motif
-    sc.pluck(pluck_soft, 1u32, 1u32, "1..3..5..3.5....", "6..5..7..5.6....", 4i32)
-    sc.pluck(pluck_soft, 2u32, 2u32, "1..3..5..6.7.5..", "6..5..7..7.8.6..", 4i32)
-
-    // Subtle tension riser into the Race cut at 3.50 s
-    sc.riser_ns(riser, s_ns(2.65), s_ns(3.48), -8.5f32)
-
-    // =========================================================================
-    // BEAT 2 (3.50 s – 9.00 s, Bars 3–5): SPLIT-SCREEN RACE — full tech-house drive
-    // =========================================================================
     sc.boom(audio.BoomSpec {
-        at_ns: s_ns(3.50),
-        midi: 26.0f32,
-        vel: 0.92f32,
-        decay_ms: 560.0f32,
-        punch: 0.90f32,
-        grit: 0.44f32,
-        room: 0.32f32,
+        at_ns: s_ns(2.40), midi: 26.0f32, vel: 1.18f32, decay_ms: 1450.0f32,
+        punch: 0.98f32, grit: 0.54f32, room: 0.55f32,
     })
-    sc.cue_ns(fx, .FoleySwoosh, s_ns(3.42), -8.0f32, 2.0f32, 0.0f32)
-
-    // Punchy 4-on-the-floor drums across Bars 3..5 (4.0s .. 10.0s; also kick/clap at 3.5s)
-    sc.cue_ns(kit_main, .Kick, s_ns(3.50), 0.0f32, 0.0f32, 0.0f32)
-    sc.cue_ns(kit_main, .Clap, s_ns(3.50), -3.5f32, 0.0f32, 0.0f32)
-    sc.sidechain_pulse_ns(s_ns(3.50), 0.95f32)
-
-    sc.drums(kit_main, .Kick, 3u32, 7u32, "X...X...X...X...", "9...9...9...9...")
-    sc.drums(kit_main, .Clap, 3u32, 7u32, "....X.......X...", "....8.......9...")
-    sc.drums_panned(kit_main, .ClosedHat, 3u32, 7u32, "x.xox.xox.xox.xo", "5.845.845.845.85", .Some(0.24f32), 0.0f32)
-    sc.drums_panned(kit_main, .OpenHat, 3u32, 7u32, "..x.......x.....", "..6.......6.....", .Some(-0.28f32), 1.0f32)
-    sc.drums_panned(kit_main, .Rim, 3u32, 7u32, "..o...x...o...x.", "..4...6...4...7.", .Some(-0.18f32), 0.0f32)
-
-    // Groovy tech-house gliding bassline (Bars 3..5)
-    sc.bass(sub_main, 3u32, 3u32, "1~..1~3.5~..4~3.", "9...8.7.9...8.7.", 1i32, 28.0f32)
-    sc.bass(sub_main, 4u32, 4u32, "6~..6~1.7~..5~4.", "9...8.7.9...8.7.", 1i32, 28.0f32)
-    sc.bass(sub_main, 5u32, 5u32, "1~..1~3.5~..7~5.", "9...8.7.9...8.8.", 1i32, 28.0f32)
-
-    // Driving crisp FM pluck groove (Bars 3..5)
-    sc.pluck(pluck_lead, 3u32, 3u32, "1.5.3.5.1.7.5.3.", "8.6.7.6.8.7.6.5.", 4i32)
-    sc.pluck(pluck_lead, 4u32, 4u32, "6.1.3.6.7.2.5.4.", "8.6.7.6.8.7.6.5.", 4i32)
-    sc.pluck(pluck_lead, 5u32, 5u32, "1.5.3.5.8.7.5.3.", "8.6.7.6.9.7.6.5.", 4i32)
-
-    // 4.94 s: `bmmdc` finishes 20/20 in 4.46 ms + `5,872.7x faster` badge POP!
-    sc.boom(audio.BoomSpec {
-        at_ns: s_ns(4.94),
-        midi: 26.0f32,
-        vel: 0.95f32,
-        decay_ms: 520.0f32,
-        punch: 0.92f32,
-        grit: 0.42f32,
-        room: 0.34f32,
-    })
-    sc.cue_ns(fx, .FoleyLock, s_ns(4.94), -2.5f32, 3.0f32, 0.25f32)
-    sc.pluck_chord_ns(pluck_lead, s_ns(4.94), audio.Chord.open_studio(key, 1i32, 4i32), 0.92f32, 12.0f32)
-    sc.glass_chord_ns(glass_pad, s_ns(4.96), audio.Chord.open_studio(key, 1i32, 4i32), 0.62f32, 18.0f32, 1.4f32, 8.0f32, 14.0f32)
-
-    // Tension riser into Showcase at 9.00 s
-    sc.riser_ns(riser, s_ns(8.20), s_ns(8.98), -8.0f32)
-
-    // =========================================================================
-    // BEAT 3 (9.00 s – 13.50 s, Bars 6–7): SHOWCASE — euphoric open chords + crisp groove
-    // =========================================================================
-    sc.bass(sub_main, 6u32, 6u32, "6~..6~..7~..7~5.", "9...8...9...8.7.", 1i32, 26.0f32)
-    sc.bass(sub_main, 7u32, 7u32, "4~..4~5.1~..5~..", "9...8.7.9...8...", 1i32, 26.0f32)
-
-    // Bright upper-octave melodic pluck sparkle during Showcase
-    sc.pluck(pluck_lead, 6u32, 6u32, "6.3.1.3.7.4.2.5.", "7.5.6.5.8.6.5.6.", 5i32)
-    sc.pluck(pluck_lead, 7u32, 7u32, "4.1.6.1.5.2.7.5.", "7.5.6.5.8.6.7.5.", 5i32)
-
-    // Lush open-studio chords blooming right on each rendered diagram card!
-    // 9.00 s: architecture.svg (Dm9)
-    sc.cue_ns(fx, .FoleySwoosh, s_ns(8.94), -8.5f32, 1.0f32, 0.0f32)
-    sc.cue_ns(fx, .FoleyShutter, s_ns(9.02), -6.5f32, 0.0f32, -0.2f32)
-    sc.pluck_chord_ns(pluck_lead, s_ns(9.00), audio.Chord.open_studio(key, 1i32, 4i32), 0.88f32, 14.0f32)
-    sc.glass_chord_ns(glass_pad, s_ns(9.00), audio.Chord.open_studio(key, 1i32, 4i32), 0.72f32, 24.0f32, 1.7f32, 9.0f32, 16.0f32)
-
-    // 10.42 s: flowchart.svg (Bbmaj7)
-    sc.cue_ns(fx, .FoleySwoosh, s_ns(10.35), -9.5f32, 2.0f32, -0.15f32)
-    sc.cue_ns(fx, .FoleyShutter, s_ns(10.42), -6.5f32, 1.5f32, -0.15f32)
-    sc.pluck_chord_ns(pluck_lead, s_ns(10.42), audio.Chord.open_studio(key, 6i32, 3i32), 0.86f32, 14.0f32)
-    sc.glass_chord_ns(glass_pad, s_ns(10.42), audio.Chord.open_studio(key, 6i32, 3i32), 0.72f32, 24.0f32, 1.7f32, 9.0f32, 16.0f32)
-
-    // 11.85 s: sequence.svg (Cadd9 / VII)
-    sc.cue_ns(fx, .FoleySwoosh, s_ns(11.78), -9.5f32, 3.0f32, 0.15f32)
-    sc.cue_ns(fx, .FoleyShutter, s_ns(11.85), -6.5f32, 3.0f32, 0.15f32)
-    sc.pluck_chord_ns(pluck_lead, s_ns(11.85), audio.Chord.open_studio(key, 7i32, 3i32), 0.88f32, 14.0f32)
-    sc.glass_chord_ns(glass_pad, s_ns(11.85), audio.Chord.open_studio(key, 7i32, 3i32), 0.74f32, 24.0f32, 1.8f32, 9.0f32, 16.0f32)
-
-    // =========================================================================
-    // BEAT 4 (13.50 s – 16.50 s): OUTRO — clean strip-back, tactile keys, iconic resolve
-    // =========================================================================
-    sc.cue_ns(fx, .FoleySwoosh, s_ns(13.42), -7.5f32, -1.0f32, 0.0f32)
-    sc.boom(audio.BoomSpec {
-        at_ns: s_ns(13.50),
-        midi: 26.0f32,
-        vel: 0.88f32,
-        decay_ms: 950.0f32,
-        punch: 0.84f32,
-        grit: 0.30f32,
-        room: 0.48f32,
-    })
-    sc.glass_chord_ns(glass_pad, s_ns(13.52), audio.Chord.open_studio(key, 1i32, 4i32), 0.82f32, 30.0f32, 2.4f32, 10.0f32, 18.0f32)
-    sc.bass_note_ns(sub_intro, s_ns(13.50), s_ns(1.35), 38.0f32, 0.78f32, 20.0f32)
-
-    // Crisp mechanical keystrokes as `bmmdc -i diagram.mmd -o out.svg` types out
-    for i in 0u64..18u64 {
-        let t = 14.02 + i.to_f64() * 0.047 + 0.008 * std.f64.sin(i.to_f64() * 4.7)
-        let pan = (-0.28 + 0.032 * i.to_f64()).to_f32()
-        let pitch = (((i % 5u64).to_f64() - 2.0) * 0.7).to_f32()
-        sc.cue_ns(fx, .FoleyThock, s_ns(t), -9.5f32, pitch, pan)
+    for i in 0u64..4u64 {
+        sc.cue_ns(fx, .FoleyShutter, s_ns(2.40 + i.to_f64() * 0.042), -5.0f32, 4.0f32 - i.to_f32() * 3.0f32, 0.0f32)
     }
+    sc.riser_ns(riser, s_ns(4.12), s_ns(5.39), -7.0f32)
+    sc.boom(audio.BoomSpec { at_ns: s_ns(5.4), midi: 26.0f32, vel: 0.98f32 })
+    sc.cue_ns(kit_main, .Clap, s_ns(5.5), -3.0f32, 0.0f32, 0.0f32)
+    sc.cue_ns(kit_main, .OpenHat, s_ns(5.75), -6.0f32, 1.0f32, -0.22f32)
 
-    // 14.92 s: Final command lock + warm signature studio chord resolve
-    sc.cue_ns(fx, .FoleyLock, s_ns(14.92), -3.5f32, 2.0f32, 0.0f32)
+    // Five bars on the beat grid, framed by the pickup and a short fill.
+    sc.drums(kit_main, .Kick, 4u32, 8u32, "X...X...X...X...", "9...9...9...9...")
+    sc.drums(kit_main, .Clap, 4u32, 8u32, "....X.......X...", "....8.......9...")
+    sc.drums_panned(kit_main, .ClosedHat, 4u32, 8u32, "x.xox.xox.xox.xo", "5.845.845.845.85", .Some(0.24f32), 0.0f32)
+    sc.drums_panned(kit_main, .OpenHat, 4u32, 8u32, "..x.......x.....", "..6.......6.....", .Some(-0.28f32), 1.0f32)
+    sc.drums_panned(kit_main, .Rim, 4u32, 8u32, "..o...x...o...x.", "..4...6...4...7.", .Some(-0.18f32), 0.0f32)
+    sc.bass(sub_main, 4u32, 5u32, "1~..1~3.5~..4~3.", "9...8.7.9...8.7.", 1i32, 28.0f32)
+    sc.bass(sub_main, 6u32, 6u32, "6~..6~1.7~..5~4.", "9...8.7.9...8.7.", 1i32, 28.0f32)
+    sc.bass(sub_main, 7u32, 7u32, "4~..4~5.1~..5~..", "9...8.7.9...8...", 1i32, 26.0f32)
+    sc.bass(sub_main, 8u32, 8u32, "1~..1~3.5~..7~5.", "9...8.7.9...8.8.", 1i32, 28.0f32)
+    sc.pluck(pluck_lead, 4u32, 5u32, "1.5.3.5.1.7.5.3.", "8.6.7.6.8.7.6.5.", 4i32)
+    sc.pluck(pluck_lead, 6u32, 6u32, "6.1.3.6.7.2.5.4.", "8.6.7.6.8.7.6.5.", 4i32)
+    sc.pluck(pluck_lead, 7u32, 7u32, "4.1.6.1.5.2.7.5.", "7.5.6.5.8.6.7.5.", 4i32)
+    sc.pluck(pluck_lead, 8u32, 8u32, "1.5.3.5.8.7.5.3.", "8.6.7.6.9.7.6.5.", 4i32)
+    sc.riser_ns(riser, s_ns(8.52), s_ns(9.19), -9.0f32)
+    sc.cue_ns(fx, .FoleyLock, s_ns(9.20), -2.0f32, -2.0f32, -0.2f32)
+    sc.cue_ns(fx, .FoleyShutter, s_ns(13.0), -3.0f32, 1.0f32, 0.16f32)
+    sc.cue_ns(kit_main, .Kick, s_ns(16.0), 0.0f32, 0.0f32, 0.0f32)
+    sc.cue_ns(kit_main, .Clap, s_ns(16.5), -3.0f32, 0.0f32, 0.0f32)
+    sc.riser_ns(riser, s_ns(16.0), s_ns(16.79), -7.0f32)
+
+    // One mechanical switch per character, following the terminal clock.
+    for i in 1u64..47u64 {
+        let pitch = (((i % 5u64).to_f64() - 2.0) * 0.7).to_f32()
+        sc.cue_ns(fx, .FoleyThock, s_ns(16.8 + key_time(i)), -8.0f32, pitch, -0.24f32 + 0.01f32 * i.to_f32())
+    }
+    sc.cue_ns(fx, .FoleyLock, s_ns(18.64), -1.5f32, -1.0f32, 0.0f32)
+    sc.glass_chord_ns(glass_pad, s_ns(18.7), audio.Chord.open_studio(key, 6i32, 3i32), 0.68f32, 24.0f32, 2.3f32, 9.0f32, 16.0f32)
+    sc.cue_ns(fx, .FoleySwoosh, s_ns(21.33), -6.5f32, -2.0f32, 0.0f32)
     sc.boom(audio.BoomSpec {
-        at_ns: s_ns(14.92),
-        midi: 26.0f32,
-        vel: 0.70f32,
-        decay_ms: 1200.0f32,
-        punch: 0.72f32,
-        grit: 0.20f32,
-        room: 0.55f32,
+        at_ns: s_ns(21.5), midi: 26.0f32, vel: 1.0f32, decay_ms: 1950.0f32,
+        punch: 0.90f32, grit: 0.28f32, room: 0.54f32,
     })
-    sc.pluck_chord_ns(pluck_lead, s_ns(14.92), audio.Chord.open_studio(key, 1i32, 4i32), 0.90f32, 18.0f32)
-    sc.glass_chord_ns(glass_pad, s_ns(14.94), audio.Chord.open_studio(key, 1i32, 5i32), 0.58f32, 35.0f32, 2.6f32, 11.0f32, 20.0f32)
-
+    sc.bass_note_ns(sub_intro, s_ns(21.5), s_ns(2.4), 38.0f32, 0.74f32, 20.0f32)
+    sc.pluck_chord_ns(pluck_lead, s_ns(21.5), audio.Chord.open_studio(key, 1i32, 4i32), 0.94f32, 18.0f32)
+    sc.glass_chord_ns(glass_pad, s_ns(21.52), audio.Chord.open_studio(key, 1i32, 4i32), 0.86f32, 30.0f32, 3.2f32, 10.0f32, 18.0f32)
     sc.bounce(audio.KitBank.empty())
+}
+
+fn key_time(i: u64) -> f64 {
+    0.06 + i.to_f64() * 0.037 + 0.008 * std.f64.sin(i.to_f64() * 4.7)
 }

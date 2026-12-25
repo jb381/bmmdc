@@ -1,55 +1,32 @@
-<defs xmlns:xlink="http://www.w3.org/1999/xlink">
-  <pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse" x="24" y="36">
-    <path d="M0 72V0H72" stroke="#bea7bd" stroke-opacity=".085" fill="none" stroke-width="1.5"/>
-    <path d="M0 6V0H6M66 0H72V6M0 66V72H6M66 72H72V66" stroke="#debecf" stroke-opacity=".135" fill="none" stroke-width="2"/>
-  </pattern>
-  <radialGradient id="ambient" cx=".76" cy=".35" r=".65">
-    <stop stop-color="#381320" stop-opacity=".55"/>
-    <stop offset="1" stop-color="#180e1c" stop-opacity="0"/>
+<defs>
+  <radialGradient id="ambient" cx="47%" cy="50%" r="62%">
+    <stop stop-color="#160507"/>
+    <stop offset="1" stop-color="#060102"/>
   </radialGradient>
-  <radialGradient id="glow">
-    <stop stop-color="#ff143d" stop-opacity=".88"/>
-    <stop offset=".45" stop-color="#f30939" stop-opacity=".34"/>
-    <stop offset=".77" stop-color="#e40032" stop-opacity=".075"/>
-    <stop offset="1" stop-color="#da0034" stop-opacity="0"/>
+  <linearGradient id="phosphor" x1="0" x2="1" y1="0" y2="0">
+    <stop stop-color="#ff2633"/>
+    <stop offset=".9" stop-color="#ff5046"/>
+    <stop offset="1" stop-color="#ff3b38"/>
+  </linearGradient>
+  <linearGradient id="water" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#060102" stop-opacity=".30"/>
+    <stop offset="1" stop-color="#060102" stop-opacity=".95"/>
+  </linearGradient>
+  <linearGradient id="scan" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#0e0204" stop-opacity="0"/>
+    <stop offset=".2" stop-color="#0e0204" stop-opacity=".94"/>
+    <stop offset=".8" stop-color="#0e0204" stop-opacity=".94"/>
+    <stop offset="1" stop-color="#0e0204" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="spark">
+    <stop stop-color="#ff5352"/>
+    <stop offset=".25" stop-color="#ff1525" stop-opacity=".45"/>
+    <stop offset="1" stop-color="#ff0011" stop-opacity="0"/>
   </radialGradient>
-  <linearGradient id="blade">
-    <stop stop-color="#9d0029"/><stop offset=".8" stop-color="#ea083a"/><stop offset="1" stop-color="#ff5c6e"/>
-  </linearGradient>
-  <linearGradient id="red" x1="0" y1="0" x2=".8" y2="1">
-    <stop stop-color="#fff0e8"/><stop offset=".15" stop-color="#ff8390"/><stop offset=".47" stop-color="#ff264c"/><stop offset=".78" stop-color="#e80036"/><stop offset="1" stop-color="#860125"/>
-  </linearGradient>
-  <linearGradient id="metal" x1="0" y1="0" x2=".64" y2="1">
-    <stop stop-color="#fefaff"/><stop offset=".13" stop-color="#ccbfcb"/><stop offset=".41" stop-color="#746978"/>
-    <stop offset=".73" stop-color="#3c3540"/><stop offset="1" stop-color="#160f1c"/>
-  </linearGradient>
-  <linearGradient id="rim" x2=".4" y2="1">
-    <stop stop-color="#ffffff"/><stop offset=".46" stop-color="#ffc0c3"/><stop offset=".74" stop-color="#bc002d"/><stop offset="1" stop-color="#ff5970"/>
-  </linearGradient>
-  <linearGradient id="panel" x1="0" y1="0" x2=".92" y2="1">
-    <stop stop-color="#241f28"/><stop offset=".54" stop-color="#141017"/><stop offset="1" stop-color="#0b090f"/>
-  </linearGradient>
-  <linearGradient id="win" x2=".5" y2="1">
-    <stop stop-color="#490d20"/><stop offset="1" stop-color="#14090e"/>
-  </linearGradient>
-  <linearGradient id="trace">
-    <stop stop-color="#ff6781" stop-opacity="0"/><stop offset="1" stop-color="#ff4062"/>
-  </linearGradient>
-  <g id="wing">
-    <path d="M0 -98H219.09A240 240 0 0 0 -194.42 -140.74L-84.87 49A98 98 0 0 1 0 -98Z" stroke="#fddbe4" stroke-opacity=".56" stroke-width="2.5"/>
-    <path d="M-187 -143Q-104 -253 32 -237Q-98 -247 -182 -138Z" fill="#fff" opacity=".8"/>
+  <g id="packet" stroke="currentColor" fill="none" stroke-width="2.4">
+    <path d="M-39 0H-23M23 0H39"/>
+    <rect x="-23" y="-13" width="46" height="26" rx="3"/>
+    <path d="M-15 -4H15M-15 4H5"/>
   </g>
-  <g id="wheel">
-    <use xlink:href="#wing" fill="url(#metal)" transform="translate(0 -5)"/>
-    <use xlink:href="#wing" fill="url(#red)" transform="rotate(120) translate(0 -5)"/>
-    <use xlink:href="#wing" fill="url(#metal)" transform="rotate(240) translate(0 -5)"/>
-    <circle r="88" fill="url(#panel)" stroke="#ffbac9" stroke-width="3"/>
-    <circle r="69" fill="url(#metal)" stroke="#c3b9c9" stroke-width="2"/>
-    <circle r="67" fill="url(#panel)" opacity=".85"/>
-  </g>
-  <g id="drop">
-    <path d="M0 -127C-19 -82 -95 -21 -95 33A95 95 0 1 0 95 33C95 -19 25 -84 0 -127Z" fill="url(#red)" stroke="url(#rim)" stroke-width="3"/>
-    <path d="M-83 32C-85 -9 -27 -66 -1 -107C-17 -67 -72 -17 -83 32" fill="#fff" opacity=".71"/>
-    <path d="M-44 4L-13 34L-44 64M4 64H45" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  </g>
+  <clipPath id="stream"><rect x="-357" y="-305" width="714" height="610"/></clipPath>
 </defs>

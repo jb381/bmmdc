@@ -8,6 +8,7 @@ under the narrator so the beat punches through every cut and breath while speech
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -21,11 +22,13 @@ VOICE = "en-US-BrianMultilingualNeural"
 
 # (cue_id, start_sec, max_end_sec, rate, text)
 CUES: list[tuple[str, float, float, str, str]] = [
-    ("01_hook", 0.08, 3.45, "+14%", "Every build boots headless Chrome just to render a Mermaid diagram."),
-    ("02_rewrite", 3.52, 4.92, "+15%", "So we rewrote it in Blood."),
-    ("03_race", 5.04, 8.88, "+19%", "Twenty diagrams in four milliseconds, six thousand times faster."),
-    ("04_showcase", 9.08, 13.38, "+12%", "Native SVG, PNG, and PDF in two megabytes, with zero Chrome."),
-    ("05_outro", 13.55, 16.20, "+18%", "bmmdc. Drop-in Mermaid, in pure Blood."),
+    ("01_rust", 0.06, 2.34, "+10%", "Mermaid CLI. Rebuilt in Rust."),
+    ("02_blood", 2.65, 5.26, "-9%", "No. Rebuilt in Blood."),
+    ("03_batch", 5.46, 9.14, "+29%", "Twenty diagrams in four milliseconds. Nearly six thousand times faster."),
+    ("04_size", 9.26, 12.94, "+26%", "Two point two megabytes versus seven hundred thirty five. Zero Chrome."),
+    ("05_latency", 13.06, 16.74, "+26%", "One millisecond per S V G. Two thousand times faster P D F."),
+    ("06_terminal", 16.93, 21.32, "+17%", "Native SVG, PNG, and PDF. Zero headless Chrome."),
+    ("07_outro", 21.60, 24.44, "+31%", "bmmdc. Drop-in Mermaid, rebuilt in Blood."),
 ]
 
 
@@ -47,8 +50,10 @@ def probe_duration(path: Path) -> float:
 
 
 def generate_cue(cue_id: str, rate: str, text: str) -> Path:
-    raw_mp3 = VO_DIR / f"{cue_id}_raw.mp3"
+    key = hashlib.sha256(f"{VOICE}|{rate}|{text}|-2Hz".encode()).hexdigest()[:16]
+    raw_mp3 = VO_DIR / f"{cue_id}_{key}.mp3"
     clean_wav = VO_DIR / f"{cue_id}.wav"
+    temporary = raw_mp3.with_suffix(".tmp.mp3")
     cmd = [
         "uvx",
         "--from",
@@ -61,11 +66,19 @@ def generate_cue(cue_id: str, rate: str, text: str) -> Path:
         "--text",
         text,
         "--write-media",
-        str(raw_mp3),
+        str(temporary),
     ]
     for attempt in range(3):
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode == 0 and raw_mp3.exists() and raw_mp3.stat().st_size > 1000:
+        if raw_mp3.exists() and raw_mp3.stat().st_size > 1000:
+            break
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            if attempt == 2:
+                raise
+            continue
+        if res.returncode == 0 and temporary.exists() and temporary.stat().st_size > 1000:
+            temporary.replace(raw_mp3)
             break
         if attempt == 2:
             raise RuntimeError(f"edge-tts failed for {cue_id}:\n{res.stderr}")
@@ -109,12 +122,24 @@ def main() -> int:
     for cue_id, start_s, max_end_s, rate, text in CUES:
         wav = generate_cue(cue_id, rate, text)
         dur = probe_duration(wav)
+        budget = max_end_s - start_s
+        if dur > budget:
+            # Preserve pitch and the full sentence, including final consonants.
+            tempo = dur / (budget - 0.04)
+            if tempo > 1.25:
+                raise ValueError(f"{cue_id} needs a faster speaking rate ({tempo:.2f}x)")
+            fitted = wav.with_suffix(".fit.wav")
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav),
+                            "-af", f"atempo={tempo}", str(fitted)], check=True)
+            wav = fitted
+            dur = probe_duration(wav)
         end_s = start_s + dur
-        status = "OK" if end_s <= max_end_s else f"OVER by {end_s - max_end_s:.2f}s"
-        print(f"  {cue_id:12s}  {start_s:5.2f}s -> {end_s:5.2f}s / {max_end_s:5.2f}s [{status}]  {text}")
+        if end_s > max_end_s or (cue_paths and start_s < cue_paths[-1][1] + cue_paths[-1][3]):
+            raise ValueError(f"Voiceover timing violation at {cue_id}")
+        print(f"  {cue_id:12s}  {start_s:5.2f}s -> {end_s:5.2f}s / {max_end_s:5.2f}s [OK]  {text}")
         cue_paths.append((cue_id, start_s, wav, dur))
 
-    # Build a single 16.5s narration track (48kHz stereo) with broadcast vocal processing
+    # Build a single 25.0s narration track (48kHz stereo) with broadcast vocal processing
     inputs: list[str] = []
     filter_parts: list[str] = []
     mix_labels: list[str] = []
@@ -122,7 +147,7 @@ def main() -> int:
         inputs += ["-i", str(wav)]
         delay_ms = int(round(start_s * 1000))
         lbl = f"v{idx}"
-        filter_parts.append(f"[{idx}:a]adelay={delay_ms}|{delay_ms},apad=whole_dur=16.5[{lbl}]")
+        filter_parts.append(f"[{idx}:a]adelay={delay_ms}|{delay_ms},apad=whole_dur=25.0[{lbl}]")
         mix_labels.append(f"[{lbl}]")
 
     # Broadcast vocal chain: high-pass rumble cut, warm body + presence sheen, gentle compression
@@ -135,7 +160,7 @@ def main() -> int:
         + "equalizer=f=9000:t=q:w=1.0:g=1.5,"
         + "acompressor=threshold=-18dB:ratio=3.2:attack=5:release=90:makeup=3.5,"
         + "alimiter=limit=0.92:attack=2:release=40,"
-        + "atrim=0:16.5,asetpts=PTS-STARTPTS[vo]"
+        + "atrim=0:25.0,asetpts=PTS-STARTPTS[vo]"
     )
     filter_parts.append(vo_chain)
 
@@ -165,13 +190,13 @@ def main() -> int:
     # Mix music (foley.wav) + narration (narration.wav) with smooth sidechain ducking + final limiter
     final_wav = BUILD_DIR / "master.wav"
     mix_filter = (
-        "[0:a]volume=0.72[m_base];"
+        "[0:a]volume='1.05-0.53*clip((t-21.40)/0.12,0,1)*clip((22.86-t)/0.28,0,1)':eval=frame[m_base];"
         "[1:a]asplit=2[vo_sc][vo_mix];"
-        "[m_base][vo_sc]sidechaincompress=threshold=0.025:ratio=6:attack=18:release=260:knee=4:makeup=1[m_ducked];"
-        "[vo_mix]volume=1.18[vo_boost];"
+        "[m_base][vo_sc]sidechaincompress=threshold=0.077:ratio=3.5:attack=14:release=180:knee=4:makeup=1[m_ducked];"
+        "[vo_mix]volume=0.92[vo_boost];"
         "[m_ducked][vo_boost]amix=inputs=2:duration=first:normalize=0,"
-        "loudnorm=I=-13.5:TP=-1.0:LRA=5,"
-        "atrim=0:16.5,asetpts=PTS-STARTPTS[out]"
+        "loudnorm=I=-13.5:TP=-1.8:LRA=5,"
+        "atrim=0:25.0,asetpts=PTS-STARTPTS[out]"
     )
     subprocess.run(
         [
