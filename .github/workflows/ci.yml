@@ -30,12 +30,10 @@ jobs:
           blood check
           blood lint
 
-      - name: Build release binary & smoke test fixtures
+      - name: Build release binary & verify 20-diagram corpus parity
         run: |
           blood build --release --lto thin bmmdc.main -o ./bmmdc
           ls -lh ./bmmdc
           ./bmmdc --version
           ./bmmdc -i fixtures --check
-          ./bmmdc -i fixtures/architecture.mmd -o /tmp/arch.svg -t blood
-          ./bmmdc -i fixtures/sequence.mmd -o /tmp/seq.png -t dark -s 2
-          ./bmmdc -i fixtures/architecture.mmd -o /tmp/arch.pdf -f
+          python3 bench/verify_parity.py

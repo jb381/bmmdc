@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant W1 as Worker 1
+    participant Coord as Lock Service
+    participant Store as Object Store
+
+    W1->>Coord: Acquire(key, ttl=30s)
+    alt Lock Free
+        Coord-->>W1: Granted (fence_token=42)
+        W1->>Store: Write(data, fence=42)
+        Store-->>W1: 200 Committed
+        W1->>Coord: Release(key, fence=42)
+    else Held by Peer
+        Coord-->>W1: Busy (retry_after=200ms)
+    end

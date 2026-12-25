@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Listen: Passive open
+    Listen --> SynReceived: Recv SYN
+    Closed --> SynSent: Active open
+    SynSent --> Established: Recv SYN+ACK
+    SynReceived --> Established: Recv ACK
+    Established --> FinWait1: Close
+    FinWait1 --> FinWait2: Recv ACK
+    FinWait2 --> TimeWait: Recv FIN
+    TimeWait --> Closed: 2MSL timeout
+    Closed --> [*]

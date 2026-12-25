@@ -1,0 +1,14 @@
+flowchart TD
+    Cmd([Command API]) --> Validate{Invariant Check}
+    Validate -->|Invalid| Err([400 Bad Request])
+    Validate -->|Valid| Append[Append Event]
+    subgraph WriteSide[Write Store]
+        Append ==> Log[(Event Store)]
+    end
+    subgraph ReadSide[Projections]
+        Log -.-> ProjA[Balance Projector]
+        Log -.-> ProjB[Audit Projector]
+        ProjA --> ReadDB[(Read Replica)]
+        ProjB --> SearchDB[(Audit Index)]
+    end
+    Query([Query API]) --> ReadDB

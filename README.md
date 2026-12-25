@@ -33,20 +33,22 @@ Measured on Linux x86_64 (`bench/run.py`, median of 15–25 runs for `bmmdc`, 5 
 | --- | ---: | --- |
 | **`bmmdc`** | **2.2 MB** | Single native binary (`blood build --release --lto thin`) |
 | `mmdc 12.2.0` | 735.4 MB | `node_modules` (367.5 MB, 192 packages) + Chromium (367.9 MB) |
-| **Difference** | **337.6x smaller** | No Node.js or headless browser required (links only system `libc`) |
+| **Difference** | **334.6× smaller** | No Node.js or headless browser required (links only system `libc`) |
 
 ### Speed (median wall time)
 
 | Benchmark | `bmmdc` | `mmdc 12.2.0` | Speedup |
 | --- | ---: | ---: | ---: |
-| Single flowchart → SVG | **1.06 ms** | 1.44 s | **1,362.9×** |
-| Complex architecture → SVG (`-t dark`) | **1.19 ms** | 1.51 s | **1,268.1×** |
-| Sequence diagram → PNG (`-s 2`) | **21.9 ms** | 1.06 s | **48.4×** |
-| Architecture → PDF (fitted) | **1.24 ms** | 2.51 s | **2,033.1×** |
-| Markdown docs (2 diagrams → SVG) | **1.65 ms** | 1.56 s | **947.8×** |
-| **Markdown 20 diagrams → SVG (1 process, browser reused)** | **3.32 ms** | 8.59 s | **2,588.6×** |
-| Batch 20 diagrams → SVG *(vs 20 separate sequential `mmdc` runs)* | **4.46 ms** | 26.16 s | **5,872.7×** |
-| Batch 50 diagrams → SVG (parallel directory mode) | **5.68 ms** | — | — |
+| Single flowchart → SVG | **1.06 ms** | 1.48 s | **1,392.4×** |
+| Complex architecture → SVG (`-t dark`) | **1.19 ms** | 1.50 s | **1,258.4×** |
+| Sequence diagram → PNG (`-s 2`) | **22.4 ms** | 1.07 s | **47.8×** |
+| Architecture → PDF (fitted) | **1.28 ms** | 2.52 s | **1,958.8×** |
+| Markdown docs (2 diagrams → SVG) | **1.69 ms** | 1.57 s | **930.6×** |
+| **Markdown 20 unique diagrams → SVG (1 process, browser reused)** | **3.16 ms** | 8.42 s | **2,663.2×** |
+| Batch 20 unique diagrams → SVG *(vs 20 separate sequential `mmdc` runs)* | **3.36 ms** | 26.75 s | **7,955.9×** |
+| Batch 50 diagrams → SVG (parallel directory mode) | **5.48 ms** | — | — |
+
+All 20 unique corpus diagrams (`fixtures/corpus/01..20.mmd`: 8 flowcharts, 5 sequence diagrams, 5 state machines, 2 pie charts) are verified across SVG, 2× PNG, PDF, label presence, and upstream `mmdc 12.2.0` compatibility via `python3 bench/verify_parity.py`.
 
 ## Features
 
@@ -160,9 +162,9 @@ Generated directly by `./bmmdc` with zero Chromium and zero external fonts:
 ├── markdown.blood            # Fenced ```mermaid extractor & rewriter
 ├── runner.blood              # Single-file, stdin/stdout, Markdown, --check, and parallel batch engine
 ├── core_tests.blood          # Unit + virtual MemFs/Stdio.Capture end-to-end tests
-├── fixtures/                 # Sample Mermaid diagrams and Markdown docs
+├── fixtures/                 # Sample Mermaid diagrams + 20-diagram unique corpus (`corpus/`)
 ├── examples/                 # Pre-rendered SVG & 2× PNG outputs from bmmdc
-├── bench/                    # Reproducible head-to-head benchmark suite (bmmdc vs mmdc)
+├── bench/                    # 20-diagram parity suite (`verify_parity.py`) & benchmarks (`run.py`)
 └── video/                    # 18s 1080p60 launch film generator (Blood motion/timeline/audio) & MP4
 ```
 
@@ -175,10 +177,11 @@ The 18-second launch film ([`video/bmmdc-launch.mp4`](video/bmmdc-launch.mp4), 1
 NARRATOR=0 ./video/render.sh   # pure-Blood music-only cut
 ```
 
-## Reproducing Benchmarks
+## Reproducing Parity Checks & Benchmarks
 
 ```sh
-cd bench && npm install && cd ..
+cd bench && npm ci && cd ..
+python3 bench/verify_parity.py
 python3 bench/run.py
 ```
 

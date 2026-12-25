@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant A as Sender Client
+    participant N1 as Gateway Node 1
+    participant R as Redis PubSub
+    participant N2 as Gateway Node 2
+    participant B as Receiver Client
+
+    A->>N1: WS Frame (room:42, msg)
+    N1->>R: PUBLISH room:42 payload
+    R-->>N1: Fan-out local
+    R-->>N2: Fan-out remote
+    N2->>B: WS Push Frame
+    B-->>N2: Delivery ACK

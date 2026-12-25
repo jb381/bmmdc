@@ -172,34 +172,25 @@ def main() -> int:
     mmdc_total_bytes = node_modules_bytes + chromium_bytes
 
     out_dir = Path(tempfile.mkdtemp(prefix="bmmdc_bench_"))
+    corpus_dir = FIXTURES / "corpus"
+    corpus_files = sorted(corpus_dir.glob("*.mmd"))
+    if len(corpus_files) != 20:
+        print(f"error: expected 20 unique diagrams in {corpus_dir}, found {len(corpus_files)}", file=sys.stderr)
+        return 1
+
     batch_in = out_dir / "batch_50_in"
     batch_bmmdc_out = out_dir / "batch_50_bmmdc"
-    batch_mmdc_out = out_dir / "batch_50_mmdc"
     batch_in.mkdir()
     batch_bmmdc_out.mkdir()
-    batch_mmdc_out.mkdir()
-
-    # Populate 50 realistic diagrams by cycling across our 5 fixture families
-    sources = [
-        FIXTURES / "flowchart.mmd",
-        FIXTURES / "sequence.mmd",
-        FIXTURES / "state.mmd",
-        FIXTURES / "pie.mmd",
-        FIXTURES / "architecture.mmd",
-    ]
     for i in range(50):
-        shutil.copy(sources[i % len(sources)], batch_in / f"diagram_{i:02d}.mmd")
+        shutil.copy(corpus_files[i % len(corpus_files)], batch_in / f"diagram_{i:02d}.mmd")
 
-    # Also build a 10-diagram batch for a quick mmdc loop (50 individual mmdc runs would take >60s;
-    # we measure 10 and also optionally 50 if --full is passed, or 20 for rock-solid accuracy).
-    batch_20_in = out_dir / "batch_20_in"
+    # 20 unique real-world diagrams (zero repetition!)
+    batch_20_in = corpus_dir
     batch_20_bmmdc = out_dir / "batch_20_bmmdc"
     batch_20_mmdc = out_dir / "batch_20_mmdc"
-    batch_20_in.mkdir()
     batch_20_bmmdc.mkdir()
     batch_20_mmdc.mkdir()
-    for i in range(20):
-        shutil.copy(sources[i % len(sources)], batch_20_in / f"diagram_{i:02d}.mmd")
 
     benchmarks = []
 
@@ -259,15 +250,14 @@ def main() -> int:
             "speedup": speedup,
         })
 
-    # Single-process Markdown with 20 fenced diagrams (fair browser-reuse comparison!)
-    md20_path = out_dir / "docs20.md"
-    md20_parts = ["# 20-Diagram Stress Doc\n\n"]
-    for i in range(20):
-        src_txt = sources[i % len(sources)].read_text().strip()
-        md20_parts.append(f"## Diagram {i + 1}\n\n```mermaid\n{src_txt}\n```\n\n")
+    # Single-process Markdown with 20 UNIQUE fenced diagrams (fair browser-reuse comparison!)
+    md20_path = out_dir / "corpus20.md"
+    md20_parts = ["# 20-Diagram Unique Real-World Corpus\n\n"]
+    for i, f in enumerate(corpus_files, 1):
+        md20_parts.append(f"## {i}. {f.stem}\n\n```mermaid\n{f.read_text().strip()}\n```\n\n")
     md20_path.write_text("".join(md20_parts))
 
-    print("Benchmarking: Single-process Markdown (20 diagrams -> SVG)...", flush=True)
+    print("Benchmarking: Single-process Markdown (20 unique diagrams -> SVG)...", flush=True)
     b_md20 = run_timed(
         [str(BMMDC), "-i", str(md20_path), "-o", str(out_dir / "docs20_b.md"), "-e", "svg", "-q"],
         runs=15,
@@ -286,14 +276,14 @@ def main() -> int:
         except Exception as exc:
             print(f"  mmdc md20 failed: {exc}", file=sys.stderr)
     benchmarks.append({
-        "name": "Markdown 20 diagrams -> SVG (1 proc)",
+        "name": "Markdown 20 unique diagrams (1 proc)",
         "bmmdc": b_md20,
         "mmdc": m_md20,
         "speedup": sp_md20,
     })
 
-    # Batch 20 diagrams -> SVG (bmmdc native parallel dir mode vs 20 sequential mmdc invocations)
-    print("Benchmarking: Batch 20 diagrams -> SVG (vs 20 mmdc runs)...", flush=True)
+    # Batch 20 unique diagrams -> SVG (bmmdc parallel dir mode vs 20 sequential mmdc invocations)
+    print("Benchmarking: Batch 20 unique diagrams -> SVG (vs 20 mmdc runs)...", flush=True)
     b_batch20 = run_timed(
         [str(BMMDC), "-i", str(batch_20_in), "-o", str(batch_20_bmmdc), "-e", "svg", "-q"],
         runs=15,
@@ -314,7 +304,7 @@ def main() -> int:
         except Exception as exc:
             print(f"  mmdc batch20 failed: {exc}", file=sys.stderr)
     benchmarks.append({
-        "name": "Batch 20 diagrams (vs 20 mmdc runs)",
+        "name": "Batch 20 unique (vs 20 mmdc runs)",
         "bmmdc": b_batch20,
         "mmdc": m_batch20,
         "speedup": sp_batch20,

@@ -1,0 +1,14 @@
+flowchart TD
+    Alert>PagerDuty Alert] --> Triage{Severity Level}
+    Triage -->|SEV-1| Page[Page IC + Comms]
+    Triage -->|SEV-2| Slack[Open Incident Channel]
+    Triage -->|SEV-3| Ticket[Create Jira Ticket]
+    Page --> Mitigate[Rollback / Feature Flag]
+    Slack --> Mitigate
+    Mitigate --> Verify{Error Rate < 0.1%?}
+    Verify -->|No| Escalate[Escalate to Staff Eng]
+    Escalate --> Mitigate
+    Verify -->|Yes| Resolve([Mark Resolved])
+    Resolve --> Postmortem[Blameless Postmortem]
+    classDef hot fill:#3a1219,stroke:#f43f5e,color:#ffffff
+    class Alert,Page,Escalate hot

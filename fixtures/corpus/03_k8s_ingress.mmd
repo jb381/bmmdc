@@ -1,0 +1,15 @@
+flowchart LR
+    User([External Traffic]) --> DNS[GeoDNS]
+    DNS --> NLB[Network LB]
+    subgraph Cluster[Kubernetes Cluster]
+        NLB --> Ingress[Envoy Ingress]
+        subgraph Mesh[Service Mesh]
+            Ingress --> API1[API Pod A]
+            Ingress --> API2[API Pod B]
+            API1 --> Search[Search Pod]
+            API2 --> Search
+        end
+        HPA{HPA Controller} -.->|Scale| Mesh
+        Prom[(Prometheus)] -.->|Scrape| Mesh
+    end
+    Search --> Index[(Vector Index)]

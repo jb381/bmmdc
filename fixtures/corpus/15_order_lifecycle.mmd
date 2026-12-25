@@ -1,0 +1,14 @@
+stateDiagram-v2
+    [*] --> Created
+    Created --> Authorized: Payment authorized
+    Created --> Cancelled: Customer cancelled
+    Authorized --> Captured: Payment captured
+    Authorized --> Failed: Capture declined
+    Captured --> Packing: Sent to warehouse
+    Packing --> Shipped: Carrier scan
+    Shipped --> Delivered: Proof of delivery
+    Delivered --> Refunded: Return processed
+    Delivered --> [*]
+    Cancelled --> [*]
+    Failed --> [*]
+    Refunded --> [*]

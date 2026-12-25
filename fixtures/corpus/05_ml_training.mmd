@@ -1,0 +1,13 @@
+flowchart LR
+    Raw[/Raw Event Logs/] --> ETL[Spark / Arrow ETL]
+    ETL --> Parquet[(Parquet Lake)]
+    Parquet --> Feature[Feature Store]
+    subgraph Train[Training Cluster]
+        Feature --> Loader[Sharded DataLoader]
+        Loader --> GPU{{GPU Worker Pool}}
+        GPU --> Eval{Eval Metric Pass?}
+    end
+    Eval -->|No| Tune[Hyperparam Sweep]
+    Tune --> Loader
+    Eval -->|Yes| Registry[(Model Registry)]
+    Registry --> Serve([Inference Endpoint])

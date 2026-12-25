@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Follower
+    Follower --> Candidate: Election timeout
+    Candidate --> Candidate: Split vote timeout
+    Candidate --> Leader: Majority votes
+    Candidate --> Follower: Higher term seen
+    Leader --> Follower: Higher term discovered
+    Follower --> [*]: Shutdown
+    Leader --> [*]: Shutdown

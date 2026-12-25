@@ -1,0 +1,17 @@
+flowchart LR
+    Web([Web Client]) -->|HTTPS| CDN[Cloud CDN]
+    Mobile([iOS / Android]) -->|HTTPS| CDN
+    CDN --> GW{API Gateway}
+    GW -->|Auth OK| Checkout[Checkout Service]
+    GW -->|429| RateLimit([Rate Limited])
+    subgraph Core[Core Services]
+        Checkout --> Inventory[Inventory Service]
+        Checkout --> Pricing[Pricing Engine]
+        Checkout --> Payment[Payment Adapter]
+    end
+    subgraph Data[Persistence]
+        Inventory --> InvDB[(Inventory DB)]
+        Checkout --> OrderDB[(Orders DB)]
+        Payment -.->|Webhook| Events[[Kafka Orders]]
+    end
+    Events --> Notify[Notification Worker]

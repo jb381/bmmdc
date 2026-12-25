@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant U as User Agent
+    participant App as SPA Client
+    participant IdP as Auth Server
+    participant API as Resource API
+
+    U->>App: Click Sign In
+    App->>IdP: GET /authorize + code_challenge
+    IdP-->>U: Login & Consent Prompt
+    U->>IdP: Submit Credentials
+    IdP-->>App: Redirect with auth code
+    App->>IdP: POST /token + code_verifier
+    alt PKCE Valid
+        IdP-->>App: access_token + refresh_token
+        App->>API: GET /v1/me (Bearer token)
+        API-->>App: 200 OK Profile JSON
+    else PKCE Mismatch
+        IdP-->>App: 400 invalid_grant
+    end

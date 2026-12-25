@@ -1,0 +1,11 @@
+flowchart LR
+    Main((main)) --> FeatA(feat/svg-export)
+    Main --> FeatB(feat/pdf-writer)
+    FeatA --> PR1{CI Green?}
+    FeatB --> PR2{CI Green?}
+    PR1 -->|Pass| Squash1((merge))
+    PR2 -->|Pass| Squash2((merge))
+    Squash1 --> Release(((v0.1.0)))
+    Squash2 --> Release
+    Release --> Hotfix(fix/attr-escape)
+    Hotfix --> Patch(((v0.1.1)))

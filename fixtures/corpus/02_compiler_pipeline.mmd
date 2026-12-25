@@ -1,0 +1,17 @@
+flowchart TD
+    Src([Source .blood]) --> Lex[Lexer & Scanner]
+    Lex --> Parse[Recursive Parser]
+    Parse --> AST[Typed AST]
+    subgraph Analysis[Static Verification]
+        AST --> Resolve[Name Resolution]
+        Resolve --> TypeChk[Type & Effect Checker]
+        TypeChk --> OwnChk[Ownership & Borrow Pass]
+    end
+    subgraph Backend[Code Generation]
+        OwnChk --> MIR[Mid-Level IR]
+        MIR --> Opt{Release Opt?}
+        Opt -->|Yes| LTO[ThinLTO + Inliner]
+        Opt -->|No| Codegen[Cranelift / LLVM]
+        LTO --> Codegen
+        Codegen --> Bin([Native Binary])
+    end

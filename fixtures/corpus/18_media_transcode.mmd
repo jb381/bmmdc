@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Uploaded
+    Uploaded --> Probing: Inspect codecs
+    Probing --> Transcoding: Valid stream
+    Probing --> Rejected: Corrupt media
+    Transcoding --> Packaging: HLS + MP4 ready
+    Packaging --> Published: CDN warmed
+    Transcoding --> Failed: Encoder error
+    Published --> [*]
+    Rejected --> [*]
+    Failed --> [*]

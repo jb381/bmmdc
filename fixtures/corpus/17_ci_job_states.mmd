@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Provisioning: Runner available
+    Provisioning --> Running: Container ready
+    Running --> Retrying: Transient infra error
+    Retrying --> Pending: Backoff elapsed
+    Running --> Passed: Exit code 0
+    Running --> Failed: Non-zero exit
+    Running --> Cancelled: User aborted
+    Passed --> [*]
+    Failed --> [*]
+    Cancelled --> [*]

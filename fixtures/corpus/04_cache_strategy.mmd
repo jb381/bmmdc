@@ -1,0 +1,12 @@
+flowchart TD
+    Req([Incoming Read]) --> L1{L1 In-Process?}
+    L1 -->|Hit| Fast([Return < 1 ms])
+    L1 -->|Miss| L2{L2 Redis Hit?}
+    L2 -->|Hit| FillL1[Populate L1]
+    FillL1 --> Med([Return ~ 2 ms])
+    L2 -->|Miss| Lock{Singleflight Lock}
+    Lock -->|Waiter| Wait[Await Leader]
+    Wait --> Med
+    Lock -->|Leader| DB[(Primary Postgres)]
+    DB --> FillL2[Write Redis + TTL]
+    FillL2 --> FillL1

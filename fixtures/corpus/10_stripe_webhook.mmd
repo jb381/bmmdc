@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant P as Payment Provider
+    participant E as Webhook Edge
+    participant Q as Job Queue
+    participant W as Billing Worker
+    participant DB as Ledger DB
+
+    P->>E: POST /webhooks/charge
+    E->>E: Verify HMAC signature
+    E->>Q: Enqueue event_id
+    E-->>P: 200 Accepted
+    loop Retry up to 3x
+        Q->>W: Deliver event
+        W->>DB: INSERT idempotency_key
+        alt First delivery
+            DB-->>W: Inserted
+            W->>DB: Credit account
+        else Duplicate
+            DB-->>W: Conflict (skip)
+        end
+    end
