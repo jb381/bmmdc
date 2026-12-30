@@ -3,6 +3,7 @@
 [![CI](https://github.com/jb381/bmmdc/actions/workflows/ci.yml/badge.svg)](https://github.com/jb381/bmmdc/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/jb381/bmmdc)](https://github.com/jb381/bmmdc/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e11d48.svg)](LICENSE)
+[![BloodPkg](https://bloodpkg.org/badge/jb381/bmmdc.svg)](https://bloodpkg.org/pkg/jb381/bmmdc/)
 
 **A browser-free Mermaid CLI for 13 diagram families — written in pure [Blood](https://github.com/anomalyco/blood).**
 
